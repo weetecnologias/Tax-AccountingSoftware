@@ -24,7 +24,7 @@ Checked on 24 December 2026.
 | ? | Not mentioned on the pages read. **It may still exist** | – |
 | n/c | Not checked | – |
 | No (P3) | – | Not built; the planned phase is in brackets |
-| No (new) | – | Not built and not in our specification or backlog |
+| No (P3 new) | – | Same, but it was missing from our plan until this comparison |
 
 This is based on what vendors say on their websites and help pages. Nobody tested the products. "Genius" includes SAG
 Infotech's separate Gen GST product. "TaxOne" is Vyapar TaxOne, formerly called Suvit. "ClearTax" covers only its
@@ -38,13 +38,13 @@ products for tax experts.
 | Approval step | Yes | ? | Yes (b) | Part (c) | ? | ? | ? | ? | ? |
 | Audit trail / edit log | Yes | Yes | Yes | Part (c) | ? | ? | ? | Part | ? |
 | Bank statement import | Yes (d) | Yes | Yes | Yes | ? | ? | Part | ? | Yes |
-| PDF bank statements | No (P2) | ? | ? | ? | ? | ? | ? | ? | Yes |
+| PDF bank statements | No (P3) | ? | ? | ? | ? | ? | ? | ? | Yes |
 | Live bank connection | No (P7) | Yes | Yes | ? | ? | ? | ? | ? | ? |
 | GST rates tied to dates | Yes | Yes | Part (e) | Yes | n/c | n/c | n/c | n/c | n/c |
 | Schedule III statements | Part | Yes | ? | Part (c) | n/c | ? | Yes | ? | n/c |
 | Depreciation | No (P5) | ? | Yes (b) | Yes | n/c | ? | Yes | Yes | n/c |
 | Inventory | No (P5) | Yes | Yes | Yes | n/c | n/c | n/c | n/c | n/c |
-| Import from Tally | No (new) | n/c | ? | Yes | Yes | Yes | Yes | Yes | Part (a) |
+| Import from Tally | No (P3 new) | n/c | ? | Yes | Yes | Yes | Yes | Yes | Part (a) |
 
 - (a) TaxOne prepares entries and sends them to Tally. It does not claim to keep the books itself.
 - (b) Zoho limits this by plan: approvals from Professional, fixed assets from Premium.
@@ -59,7 +59,7 @@ products for tax experts.
 | GSTR-1 | No (P3) | Yes | Yes | Yes | Yes | ? | Yes | Yes | Yes |
 | GSTR-3B | No (P3) | Yes | Yes | Part | Yes | Part | ? | Yes | Yes |
 | GSTR-2A/2B reconciliation | No (P3) | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| IMS (accept/reject supplier invoices) | No (new) | Yes | Yes | Yes | ? | ? | ? | Yes | Yes |
+| IMS (accept/reject supplier invoices) | No (P3 new) | Yes | Yes | Yes | ? | ? | ? | Yes | Yes |
 | GSTR-9 annual return | No (P3) | ? | Yes | Part (c) | Yes | Part | ? | Yes | ? |
 | E-invoice | No (P3) | Yes | Yes | Yes | Part (f) | ? | ? | Yes | ? |
 | E-way bill | No (P3) | Yes | Yes | Yes | Part (f) | ? | ? | Yes | ? |
@@ -67,8 +67,8 @@ products for tax experts.
 
 - (f) Offered to large businesses as separate products, not listed in the tax-expert products.
 - CompuTax says it compares invoices with the relevant GSTR data, without naming GSTR-2A or GSTR-2B.
-- GSTR-9, e-invoice, e-way bill and GST notices are in our specification, but our backlog does not list them under
-  Phase 3 yet. Direct filing needs a GST provider agreement (Phase 7).
+- GSTR-9, e-invoice and e-way bill were in our specification and are now in the Phase 3 backlog. GST notices are in the
+  specification, but the backlog does not list them yet; P3 is assumed here. Direct filing needs a GST provider agreement (Phase 7).
 
 ## 3. Income tax, TDS and audit
 
@@ -77,8 +77,8 @@ products for tax experts.
 | ITR preparation | No (P4) | ? | ? | ? | Yes | Yes | Yes | Yes | ? |
 | AIS / 26AS / Form 16 | No (P4) | n/c | n/c | n/c | Part | Yes | Part | Part | ? |
 | TDS returns | No (P5) | Yes | Part (g) | Part (g) | Yes | Yes | Yes | Yes | ? |
-| Tax audit report (3CD) | No (new) | n/c | n/c | n/c | ? | Yes | Yes | Yes | ? |
-| CMA data for bank loans | No (new) | n/c | n/c | n/c | n/c | ? | Yes | Yes | n/c |
+| Tax audit report (3CD) | No (P4 new) | n/c | n/c | n/c | ? | Yes | Yes | Yes | ? |
+| CMA data for bank loans | No (P4 new) | n/c | n/c | n/c | n/c | ? | Yes | Yes | n/c |
 
 - (g) Records TDS on transactions. Filing the return is not mentioned.
 - Our specification mentions "audit report generation" once, without naming Form 3CD.
@@ -89,7 +89,7 @@ products for tax experts.
 |---|---|---|---|---|---|---|---|---|---|
 | Many clients in one place | Yes | Part | ? (h) | Part | Yes | Part | Yes | Yes | Yes |
 | Tasks and filing status | No (P5) | ? | ? (h) | ? | Part | ? | Yes | Part | Yes |
-| Client access / document collection | No (new) | ? | Part (i) | ? | ? | ? | Yes | ? | Yes |
+| Client access / document collection | No (P5 new) | ? | Part (i) | ? | ? | ? | Yes | ? | Yes |
 | WhatsApp | No (P5) | Yes | Yes | Yes | ? | ? | ? | Yes | Yes |
 | Invoice scanning | No (P6) | ? | Yes | Yes | ? | ? | ? | ? | Yes |
 | AI features | No (P6) | ? | Yes | Yes | Part | ? | Part | ? | Yes |
@@ -111,7 +111,7 @@ products for tax experts.
 
 ## 6. Recommendations
 
-These are proposals. The backlog has not been changed.
+All of these were accepted on 24 December 2026 and are in the [backlog](../BACKLOG.md), marked **[FC]**.
 
 **Add to Phase 3 (GST)**
 1. Rules engine first, supporting a rate suggested from the HSN code and bulk updates.

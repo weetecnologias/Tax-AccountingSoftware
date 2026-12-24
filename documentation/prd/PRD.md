@@ -26,12 +26,15 @@ A **client** is a taxpayer serviced by the organisation; a **user** is a staff m
 | 2A | CoA + template, periods, journals with maker-checker, reversal, GL, trial balance, P&L, balance sheet | Done (branch `feature`) |
 | 2B.1 | Letterhead + approval policy, customers/vendors, GST invoices, bank statement import and reconciliation | Done (in `develop`) |
 | 2B.2 | Cash flow, comparisons, recurring journals, year-end close, credit/debit notes, ageing, registers, PDF/Excel, tax invoice PDF, GST rate review | Done (branch `feature`) |
-| 3 | GST engine: registrations, registers, GSTR-1, GSTR-2B reconciliation, ITC, GSTR-3B | Planned |
-| 4 | Income-tax engine: taxpayer profiles, AIS/TIS/26AS, Form 16, computation, regimes, ITR drafts | Planned |
-| 5 | TDS/TCS, AP, AR, fixed assets, inventory, compliance calendar | Planned |
+| 3 | Rules engine; GST: registers, GSTR-1, GSTR-2B reconciliation, IMS, ITC, GSTR-3B, GSTR-9, e-invoice / e-way bill files; Tally import; PDF bank statements | Planned |
+| 4 | Income-tax engine: taxpayer profiles, AIS/TIS/26AS, Form 16, computation, regimes, ITR drafts, Income-tax Act 2025, Form 3CD, CMA data | Planned |
+| 5 | TDS/TCS (old and new Act), AP, AR, fixed assets, inventory, compliance calendar, client document collection | Planned |
 | 6 | AI workforce: orchestrator + 9 agents, Python service | Planned |
 | 7 | GSP / ERI / bank integrations (sandbox first) | Planned |
 | 8 | Production readiness | Planned |
+
+Scope added on 2026-12-24 beyond the master specification: IMS, Tally import, Income-tax Act 2025, Form 3CD, CMA data and
+client document collection. See [FEATURE-COMPARISON.md](FEATURE-COMPARISON.md).
 
 ## External and legal dependencies (owner: business)
 
