@@ -15,6 +15,7 @@ import { formatDateTime, humanize } from "@/lib/utils";
 import type { Page, Permission, Role, User } from "@/types/api";
 import { passwordSchema } from "@/validation/ids";
 import { OrganisationTab } from "./OrganisationTab";
+import { ChartTemplatesTab } from "./ChartTemplatesTab";
 import { ConnectionsTab } from "./ConnectionsTab";
 import { JobsTab } from "./JobsTab";
 
@@ -31,11 +32,13 @@ export function SettingsPage() {
           <TabsTrigger value="users">Users</TabsTrigger>
           {can("ROLE_READ") && <TabsTrigger value="roles">Roles &amp; permissions</TabsTrigger>}
           <TabsTrigger value="organisation">Organisation</TabsTrigger>
+          {can("ACCOUNTING_READ") && <TabsTrigger value="charts">Charts of accounts</TabsTrigger>}
           {can("SETTINGS_WRITE") && <TabsTrigger value="connections">Connections</TabsTrigger>}
           {can("SETTINGS_WRITE") && <TabsTrigger value="jobs">Background work</TabsTrigger>}
         </TabsList>
         <TabsContent value="users" className="mt-5"><UsersTab /></TabsContent>
         <TabsContent value="organisation" className="mt-5"><OrganisationTab /></TabsContent>
+        {can("ACCOUNTING_READ") && <TabsContent value="charts" className="mt-5"><ChartTemplatesTab /></TabsContent>}
         {can("SETTINGS_WRITE") && <TabsContent value="connections" className="mt-5"><ConnectionsTab /></TabsContent>}
         {can("SETTINGS_WRITE") && <TabsContent value="jobs" className="mt-5"><JobsTab /></TabsContent>}
         {can("ROLE_READ") && <TabsContent value="roles" className="mt-5"><RolesTab /></TabsContent>}

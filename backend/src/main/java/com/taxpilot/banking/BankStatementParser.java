@@ -40,7 +40,7 @@ import com.taxpilot.common.ApiException;
  */
 public final class BankStatementParser {
 
-    public enum Format { HDFC, ICICI, SBI, AXIS, KOTAK, GENERIC }
+    public enum Format { HDFC, ICICI, SBI, AXIS, KOTAK, GENERIC, CUSTOM }
 
     public record Row(int rowNo, LocalDate date, LocalDate valueDate, String description, String reference,
                       BigDecimal withdrawal, BigDecimal deposit, BigDecimal balance) {
@@ -50,8 +50,45 @@ public final class BankStatementParser {
                          List<String> warnings) {
     }
 
-    private enum Col { DATE, VALUE_DATE, DESCRIPTION, REFERENCE, WITHDRAWAL, DEPOSIT, BALANCE, AMOUNT, DRCR }
+    /**
+     * How to read a statement whose headings are not known. {@code header} is the heading row (empty when the file has
+     * none), {@code start} the first transaction row, {@code columns} maps each meaning to a column position.
+     */
+    public record Layout(List<String> header, int start, Map<Col, Integer> columns, String dateFormat, boolean negativeIsDeposit) {
 
+        public Layout {
+            header = header == null ? List.of() : header;
+            columns = columns == null ? Map.of() : columns;
+        }
+
+        /** Where the transactions begin in this file, or -1 when its headings differ from the ones this layout was made for. */
+        int firstRow(List<List<String>> table) {
+            if (header.isEmpty()) return start < table.size() ? start : -1;
+            for (int r = 0; r < Math.min(table.size(), 40); r++) if (table.get(r).stream().map(BankStatementParser::norm).toList().equals(header)) return r + 1;
+            return -1;
+        }
+
+        Layout withHeaderFrom(List<List<String>> table) {
+            boolean headed = start > 0 && start <= table.size() && BankStatementParser.rowDate(table.get(start - 1), this) == null && table.get(start - 1).stream().anyMatch(c -> !c.isBlank());
+            return new Layout(headed ? table.get(start - 1).stream().map(BankStatementParser::norm).toList() : List.of(), start, columns, dateFormat, negativeIsDeposit);
+        }
+
+        void check() {
+            if (!columns.containsKey(Col.DATE) || !columns.containsKey(Col.DESCRIPTION)) throw ApiException.field("layout", "Choose the date and description columns");
+            if (!(columns.containsKey(Col.WITHDRAWAL) && columns.containsKey(Col.DEPOSIT)) && !columns.containsKey(Col.AMOUNT)) {
+                throw ApiException.field("layout", "Choose the withdrawal and deposit columns, or a single amount column");
+            }
+            if (columns.values().stream().distinct().count() != columns.size()) throw ApiException.field("layout", "Each column can have one meaning only");
+            if (start < 0 || columns.values().stream().anyMatch(c -> c < 0 || c > 200)) throw ApiException.field("layout", "That row or column is not in the file");
+            if (dateFormat != null && !dateFormat.isBlank() && !DATE_CHOICES.contains(dateFormat)) throw ApiException.field("layout", "Choose a date format from the list");
+        }
+    }
+
+    public static final List<String> DATE_CHOICES = List.of("dd/MM/yyyy", "dd/MM/yy", "MM/dd/yyyy", "MM/dd/yy", "dd-MM-yyyy", "dd-MM-yy", "MM-dd-yyyy", "yyyy-MM-dd", "yyyy/MM/dd", "yyyyMMdd", "ddMMyyyy", "dd.MM.yyyy", "dd MMM yyyy", "dd-MMM-yyyy", "dd-MMM-yy", "MMM dd, yyyy");
+
+    public enum Col { DATE, VALUE_DATE, DESCRIPTION, REFERENCE, WITHDRAWAL, DEPOSIT, BALANCE, AMOUNT, DRCR }
+
+    private static final int MAX_ROWS = 100_000;
     private static final Map<String, Col> ALIASES = new HashMap<>();
 
     static {
@@ -90,41 +127,82 @@ public final class BankStatementParser {
     // ---------------------------------------------------------------- entry point
 
     public static Result parse(String filename, byte[] data) {
+        return interpret(table(filename, data));
+    }
+
+    /** The file as rows of text cells, before any meaning is given to them. */
+    static List<List<String>> table(String filename, byte[] data) {
         String ext = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
         List<List<String>> table;
         if (ext.endsWith(".xlsx") || ext.endsWith(".xls")) {
             table = readWorkbook(data);
         } else if (ext.endsWith(".csv") || ext.endsWith(".txt")) {
             table = readCsv(decode(data));
+            if (table.size() > MAX_ROWS) throw ApiException.field("file", "The file has more than " + MAX_ROWS + " rows. Split the statement by period.");
         } else if (ext.endsWith(".pdf")) {
             table = PdfStatementReader.read(data);
         } else {
             throw ApiException.field("file", "Upload the statement as CSV, XLS, XLSX or PDF");
         }
-        return interpret(table);
+        return table;
+    }
+
+    static boolean recognises(List<List<String>> table) {
+        return headerRow(table) >= 0;
+    }
+
+    /** A starting point for the person who sets the columns: known headings where there are any. */
+    static Layout guess(List<List<String>> table) {
+        int known = headerRow(table);
+        if (known >= 0) return new Layout(List.of(), known + 1, mapHeader(table.get(known)), null, false);
+        int best = 0, width = 0;
+        Map<Col, Integer> cols = Map.of();
+        for (int r = 0; r < Math.min(table.size(), 40); r++) {
+            Map<Col, Integer> found = aliases(table.get(r));
+            if (found.size() > cols.size()) {
+                cols = found;
+                best = r + 1;
+            } else if (cols.isEmpty() && table.get(r).stream().filter(c -> !c.isBlank()).count() > width) {
+                width = (int) table.get(r).stream().filter(c -> !c.isBlank()).count();
+                best = r + 1;
+            }
+        }
+        return new Layout(List.of(), Math.min(best, Math.max(0, table.size() - 1)), cols, null, false);
+    }
+
+    private static int headerRow(List<List<String>> table) {
+        for (int r = 0; r < Math.min(table.size(), 40); r++) if (mapHeader(table.get(r)) != null) return r;
+        return -1;
+    }
+
+    private static LocalDate rowDate(List<String> cells, Layout layout) {
+        return parseDate(cell(cells, layout.columns().get(Col.DATE)), layout.dateFormat());
     }
 
     // ---------------------------------------------------------------- interpretation
 
     static Result interpret(List<List<String>> table) {
-        int headerRow = -1;
-        Map<Col, Integer> cols = null;
-        for (int r = 0; r < Math.min(table.size(), 40) && cols == null; r++) {
-            Map<Col, Integer> found = mapHeader(table.get(r));
-            if (found != null) {
-                cols = found;
-                headerRow = r;
-            }
-        }
-        if (cols == null) {
+        int headerRow = headerRow(table);
+        if (headerRow < 0) {
             throw ApiException.field("file", "Could not find the transaction header row (expected columns such as "
                     + "Date, Narration/Description, Withdrawal/Debit, Deposit/Credit, Balance)");
         }
-        Format format = detect(table.get(headerRow));
+        return interpret(table, headerRow + 1, mapHeader(table.get(headerRow)), null, false, detect(table.get(headerRow)));
+    }
+
+    static Result interpret(List<List<String>> table, Layout layout) {
+        if (layout == null) return interpret(table);
+        layout.check();
+        int start = layout.firstRow(table);
+        if (start < 0) throw ApiException.field("file", "The headings of this file differ from the saved column layout. Set the columns again.");
+        return interpret(table, start, layout.columns(), layout.dateFormat(), layout.negativeIsDeposit(), Format.CUSTOM);
+    }
+
+    private static Result interpret(List<List<String>> table, int firstRow, Map<Col, Integer> cols, String dateFormat, boolean negativeIsDeposit, Format format) {
         List<String> warnings = new ArrayList<>();
         List<Row> rows = new ArrayList<>();
         BigDecimal explicitOpening = null;
-        for (int r = headerRow + 1; r < table.size(); r++) {
+        for (int r = firstRow; r < table.size(); r++) {
             List<String> cells = table.get(r);
             if (cells.stream().allMatch(String::isBlank)) {
                 if (!rows.isEmpty()) break; // a blank row after the transactions ends the table (summary follows)
@@ -132,7 +210,7 @@ public final class BankStatementParser {
             }
             String rawDate = cell(cells, cols.get(Col.DATE));
             String desc = cell(cells, cols.get(Col.DESCRIPTION));
-            LocalDate date = parseDate(rawDate);
+            LocalDate date = parseDate(rawDate, dateFormat);
             if (date == null) {
                 if (rows.isEmpty() && (desc.toLowerCase(Locale.ROOT).contains("opening balance")
                         || rawDate.toLowerCase(Locale.ROOT).contains("opening balance"))) {
@@ -153,7 +231,8 @@ public final class BankStatementParser {
             } else {
                 BigDecimal amt = nz(parseAmount(cell(cells, cols.get(Col.AMOUNT))));
                 String drcr = cell(cells, cols.get(Col.DRCR)).toUpperCase(Locale.ROOT);
-                boolean debit = drcr.startsWith("D") || drcr.contains("DR") || drcr.contains("DEBIT");
+                // Without a Dr/Cr column the sign decides.
+                boolean debit = cols.containsKey(Col.DRCR) ? drcr.startsWith("D") || drcr.contains("DR") || drcr.contains("DEBIT") : amt.signum() < 0 != negativeIsDeposit;
                 wd = debit ? amt.abs() : BigDecimal.ZERO;
                 dep = debit ? BigDecimal.ZERO : amt.abs();
             }
@@ -172,7 +251,7 @@ public final class BankStatementParser {
                 continue;
             }
             if (desc.isBlank()) desc = "(no description)";
-            rows.add(new Row(r + 1, date, parseDate(cell(cells, cols.get(Col.VALUE_DATE))), truncate(desc, 500),
+            rows.add(new Row(r + 1, date, parseDate(cell(cells, cols.get(Col.VALUE_DATE)), dateFormat), truncate(desc, 500),
                     blankToNull(truncate(cell(cells, cols.get(Col.REFERENCE)), 100)), wd, dep,
                     parseAmount(cell(cells, cols.get(Col.BALANCE)))));
         }
@@ -206,12 +285,18 @@ public final class BankStatementParser {
         return new Result(format, rows, opening, closing, warnings);
     }
 
-    private static Map<Col, Integer> mapHeader(List<String> cells) {
+    private static Map<Col, Integer> aliases(List<String> cells) {
         Map<Col, Integer> map = new LinkedHashMap<>();
         for (int i = 0; i < cells.size(); i++) {
             Col c = ALIASES.get(norm(cells.get(i)));
             if (c != null && !map.containsKey(c)) map.put(c, i);
         }
+        return map;
+    }
+
+    /** Null unless the row holds enough known headings to read a statement. */
+    private static Map<Col, Integer> mapHeader(List<String> cells) {
+        Map<Col, Integer> map = aliases(cells);
         boolean amounts = map.containsKey(Col.WITHDRAWAL) && map.containsKey(Col.DEPOSIT)
                 || map.containsKey(Col.AMOUNT) && map.containsKey(Col.DRCR);
         return map.containsKey(Col.DATE) && map.containsKey(Col.DESCRIPTION) && amounts ? map : null;
@@ -229,6 +314,24 @@ public final class BankStatementParser {
     }
 
     // ---------------------------------------------------------------- value parsing
+
+    static LocalDate parseDate(String raw, String format) {
+        if (format == null || format.isBlank()) return parseDate(raw);
+        if (raw == null || raw.isBlank()) return null;
+        String s = raw.trim();
+        int space = s.indexOf(' ');
+        if (space > 0 && s.substring(space + 1).matches("\\d{1,2}:\\d{2}.*")) s = s.substring(0, space);
+        // Date cells of a spreadsheet arrive as yyyy-MM-dd whatever they looked like on screen.
+        for (String pattern : List.of(format, "yyyy-MM-dd")) {
+            try {
+                // With separators, 1/4/2026 is as good as 01/04/2026.
+                return LocalDate.parse(s, f(pattern.matches("[A-Za-z]+") ? pattern : pattern.replace("dd", "d").replaceAll("(?<!M)MM(?!M)", "M")));
+            } catch (DateTimeParseException ignored) {
+                // try next
+            }
+        }
+        return null;
+    }
 
     static LocalDate parseDate(String raw) {
         if (raw == null || raw.isBlank()) return null;
@@ -334,7 +437,8 @@ public final class BankStatementParser {
             Sheet sheet = wb.getSheetAt(0);
             DataFormatter fmt = new DataFormatter(Locale.ENGLISH);
             List<List<String>> rows = new ArrayList<>();
-            int last = Math.min(sheet.getLastRowNum(), 20_000);
+            int last = sheet.getLastRowNum();
+            if (last > MAX_ROWS) throw ApiException.field("file", "The sheet has more than " + MAX_ROWS + " rows. Split the statement by period.");
             for (int r = 0; r <= last; r++) {
                 org.apache.poi.ss.usermodel.Row row = sheet.getRow(r);
                 List<String> cells = new ArrayList<>();

@@ -43,13 +43,15 @@ public class AccountingController {
     private final PeriodService periods;
     private final JournalService journals;
     private final FinancialReportService reports;
+    private final ChartTemplateService templates;
 
     public AccountingController(ChartOfAccountsService coa, PeriodService periods, JournalService journals,
-                                FinancialReportService reports) {
+                                FinancialReportService reports, ChartTemplateService templates) {
         this.coa = coa;
         this.periods = periods;
         this.journals = journals;
         this.reports = reports;
+        this.templates = templates;
     }
 
     // ---- chart of accounts ----
@@ -62,8 +64,9 @@ public class AccountingController {
 
     @PostMapping("/chart-of-accounts/apply-template")
     @PreAuthorize("hasAuthority('ACCOUNTING_WRITE')")
-    public List<AccountDto> applyTemplate(@Valid @RequestBody ClientRef ref) {
-        return coa.applyTemplate(ref.clientId());
+    public List<AccountDto> applyTemplate(@Valid @RequestBody ChartTemplateService.ApplyRequest r) {
+        templates.apply(r.clientId(), r.template());
+        return coa.list(r.clientId());
     }
 
     @PostMapping("/accounts")
@@ -228,6 +231,14 @@ public class AccountingController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate asOf,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate compareAsOf) {
         return reports.balanceSheet(clientId, asOf, compareAsOf);
+    }
+
+    @GetMapping("/cash-book")
+    @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
+    public FinancialReportService.CashBook cashBook(@RequestParam UUID clientId, @RequestParam UUID accountId,
+                                                    @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                                    @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return reports.cashBook(clientId, accountId, from, to);
     }
 
     @GetMapping("/cash-flow")

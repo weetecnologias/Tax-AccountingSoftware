@@ -1,7 +1,5 @@
 package com.taxpilot.banking;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -20,7 +18,6 @@ import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.multipart.MultipartFile;
 
 import com.taxpilot.accounting.AccountType;
 import com.taxpilot.accounting.AccountingDtos.JournalLineRequest;
@@ -117,42 +114,45 @@ public class ReconciliationService {
 
     // ---------------------------------------------------------------- import
 
-    @Transactional
-    public ImportResult importStatement(UUID clientId, UUID ledgerAccountId, MultipartFile file) {
-        CurrentUser me = CurrentUser.require();
+    LedgerAccount bankLedger(UUID clientId, UUID ledgerAccountId) {
         clients.findOpen(clientId);
         LedgerAccount bank = accounts.findById(ledgerAccountId).filter(a -> a.getClientId().equals(clientId))
                 .orElseThrow(() -> ApiException.field("ledgerAccountId", "Bank ledger not found"));
         if (bank.isGroup() || bank.getAccountType() != AccountType.ASSET) {
             throw ApiException.field("ledgerAccountId", "Choose the bank ledger account (an asset ledger)");
         }
-        if (file == null || file.isEmpty()) throw ApiException.field("file", "Choose a statement file");
-        if (file.getSize() > 10L * 1024 * 1024) throw ApiException.field("file", "Statements are limited to 10 MB");
-        byte[] data;
-        try {
-            data = file.getBytes();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return bank;
+    }
+
+    String checkNew(UUID ledgerAccountId, byte[] data) {
         String sha = BlindIndex.sha256Hex(data);
         if (imports.findByLedgerAccountIdAndSha256(ledgerAccountId, sha).isPresent()) {
             throw ApiException.conflict("DUPLICATE_STATEMENT", "This exact statement file was already imported for this bank account");
         }
-        String filename = com.taxpilot.documents.FileTypeDetector.sanitiseFilename(file.getOriginalFilename());
-        BankStatementParser.Result parsed = BankStatementParser.parse(filename, data);
+        return sha;
+    }
+
+    @Transactional
+    public ImportResult importTable(UUID clientId, UUID ledgerAccountId, String filename, byte[] data, List<List<String>> table, BankStatementParser.Layout layout) {
+        CurrentUser me = CurrentUser.require();
+        bankLedger(clientId, ledgerAccountId);
+        String sha = checkNew(ledgerAccountId, data);
+        BankStatementParser.Result parsed = BankStatementParser.interpret(table, layout);
 
         StatementImport imp = new StatementImport(clientId, ledgerAccountId, parsed.format().name(), filename, sha, me.id());
         BigDecimal deposits = Money.ZERO;
         BigDecimal withdrawals = Money.ZERO;
         List<Transaction> fresh = new ArrayList<>();
         Map<String, Integer> occurrences = new HashMap<>();
+        Set<String> known = new HashSet<>(jdbc.queryForList("select fingerprint from bank_transactions where ledger_account_id = ? and txn_date between ? and ?", String.class,
+                ledgerAccountId, parsed.rows().getFirst().date(), parsed.rows().stream().map(BankStatementParser.Row::date).max(LocalDate::compareTo).orElseThrow()));
         int duplicates = 0;
         for (BankStatementParser.Row r : parsed.rows()) {
             String base = r.date() + "|" + r.valueDate() + "|" + r.description().toUpperCase(Locale.ROOT) + "|"
                     + r.reference() + "|" + r.withdrawal() + "|" + r.deposit() + "|" + r.balance();
             int n = occurrences.merge(base, 1, Integer::sum);
             String fp = BlindIndex.sha256Hex(base + "#" + n);
-            if (txns.existsByLedgerAccountIdAndFingerprint(ledgerAccountId, fp)) {
+            if (known.contains(fp)) {
                 duplicates++;
                 continue;
             }
@@ -193,11 +193,11 @@ public class ReconciliationService {
         List<Candidate> pool = candidates(imp.getLedgerAccountId(), imp.getPeriodFrom().minusDays(SUGGEST_DAYS),
                 imp.getPeriodTo().plusDays(SUGGEST_DAYS));
         Set<UUID> taken = new HashSet<>(txns.matchedLineIds(imp.getLedgerAccountId()));
+        Map<String, List<Candidate>> byAmount = pool.stream().collect(java.util.stream.Collectors.groupingBy(c -> Money.str(c.amount) + c.debit));
         int matched = 0;
         for (Transaction t : txns.findByImportIdOrderByRowNoAsc(imp.getId())) {
             if (t.getStatus() != Transaction.Status.UNMATCHED) continue;
-            List<Candidate> exact = pool.stream().filter(c -> !taken.contains(c.lineId))
-                    .filter(c -> c.amount.compareTo(t.amount()) == 0 && c.debit == t.isDeposit())
+            List<Candidate> exact = byAmount.getOrDefault(Money.str(t.amount()) + t.isDeposit(), List.of()).stream().filter(c -> !taken.contains(c.lineId))
                     .filter(c -> Math.abs(ChronoUnit.DAYS.between(c.date, t.getTxnDate())) <= EXACT_DAYS)
                     .filter(c -> c.date.equals(t.getTxnDate()) || referenceMatch(t, c))
                     .toList();

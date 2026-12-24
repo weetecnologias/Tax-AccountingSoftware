@@ -75,6 +75,7 @@ public abstract class AccountingTestSupport extends ApiTestSupport {
             m.put("accountId", acct.get((String) l[0]));
             m.put("debit", l[1]);
             m.put("credit", l[2]);
+            if (l.length > 3) m.put("partyId", l[3]);
             ls.add(m);
         }
         Map<String, Object> body = new HashMap<>(Map.of("clientId", clientId, "entryDate", date, "narration", narration,
@@ -90,6 +91,22 @@ public abstract class AccountingTestSupport extends ApiTestSupport {
         mvc.perform(authed(post("/api/v1/accounting/journals/" + id + "/approve"), partner.token())).andExpect(status().isOk());
         return read(mvc.perform(authed(post("/api/v1/accounting/journals/" + id + "/post"), partner.token()))
                 .andExpect(status().isOk()).andReturn());
+    }
+
+    protected String newParty(String type, String name) throws Exception {
+        return read(mvc.perform(authed(post("/api/v1/parties"), accountant.token()).content(body(Map.of("clientId", clientId, "partyType", type, "name", name, "stateCode", "29", "creditDays", 15))))
+                .andExpect(status().isCreated()).andReturn()).get("id").asString();
+    }
+
+    /** A posted one-line invoice or note; {@code extra} adds or replaces fields of the request. */
+    protected JsonNode postInvoice(String type, String partyId, String date, String price, Map<String, Object> extra) throws Exception {
+        String account = type.equals("SALES") || type.equals("CREDIT_NOTE") ? "4110" : "5530";
+        Map<String, Object> b = new HashMap<>(Map.of("clientId", clientId, "invoiceType", type, "partyId", partyId, "invoiceDate", date, "gstRegistrationId", gstRegistrationId,
+                "lines", List.of(Map.of("description", "Cotton fabric", "hsnSac", "5208", "accountId", acct.get(account), "quantity", "1", "unitPrice", price, "gstRate", "18"))));
+        b.putAll(extra);
+        String id = read(mvc.perform(authed(post("/api/v1/invoices"), accountant.token()).content(body(b))).andExpect(status().isCreated()).andReturn()).get("id").asString();
+        mvc.perform(authed(post("/api/v1/invoices/" + id + "/submit"), accountant.token())).andExpect(status().isOk());
+        return read(mvc.perform(authed(post("/api/v1/invoices/" + id + "/approve"), partner.token())).andExpect(status().isOk()).andReturn());
     }
 
     /** Toggles the organisation's self-approval policy (admin only). */

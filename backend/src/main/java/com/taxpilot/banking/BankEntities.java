@@ -225,8 +225,6 @@ public final class BankEntities {
     public interface TransactionRepository extends JpaRepository<Transaction, UUID> {
         List<Transaction> findByImportIdOrderByRowNoAsc(UUID importId);
 
-        boolean existsByLedgerAccountIdAndFingerprint(UUID ledgerAccountId, String fingerprint);
-
         long countByImportIdAndStatus(UUID importId, Transaction.Status status);
 
         Optional<Transaction> findByMatchedLineId(UUID lineId);

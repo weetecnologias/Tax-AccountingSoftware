@@ -26,8 +26,8 @@ import com.taxpilot.common.ApiException;
 /**
  * Receivable / payable ageing and sales / purchase registers, computed from posted data.
  *
- * Ageing: each party's balance on the control ledger (Trade Receivables or Trade Payables) is allocated to its posted
- * invoices newest-first (i.e. payments are assumed to settle the oldest invoices first) and aged by days past due.
+ * Ageing: receipts and payments linked to invoices reduce those invoices. What is left of each party's balance on the
+ * control ledger is spread over its open invoices newest-first (unlinked payments are assumed to settle the oldest).
  * Balances that cannot be traced to an invoice are shown as "not linked to an invoice"; control-ledger entries without
  * a party are shown on a separate "unassigned" row.
  */
@@ -59,10 +59,12 @@ public class ReceivablesService {
 
     private final JdbcTemplate jdbc;
     private final ClientService clients;
+    private final SettlementService settlements;
 
-    public ReceivablesService(JdbcTemplate jdbc, ClientService clients) {
+    public ReceivablesService(JdbcTemplate jdbc, ClientService clients, SettlementService settlements) {
         this.jdbc = jdbc;
         this.clients = clients;
+        this.settlements = settlements;
     }
 
     public Ageing ageing(UUID clientId, Kind kind, LocalDate asOf) {
@@ -104,13 +106,15 @@ public class ReceivablesService {
                 advance = bal.negate();
             } else {
                 BigDecimal remaining = bal;
+                Map<UUID, BigDecimal> settled = settlements.settled(clientId, e.getKey(), kind, asOf);
                 for (Map<String, Object> inv : jdbc.queryForList("""
-                        select grand_total, coalesce(due_date, invoice_date) as due from invoices
+                        select id, grand_total, coalesce(due_date, invoice_date) as due from invoices
                         where client_id = ? and party_id = ? and invoice_type = ? and status = 'POSTED' and invoice_date <= ?
                         order by invoice_date desc, created_at desc
                         """, clientId, e.getKey(), docType, asOf)) {
                     if (remaining.signum() <= 0) break;
-                    BigDecimal amount = Money.of((BigDecimal) inv.get("grand_total")).min(remaining);
+                    BigDecimal open = Money.of((BigDecimal) inv.get("grand_total")).subtract(settled.getOrDefault((UUID) inv.get("id"), Money.ZERO));
+                    BigDecimal amount = open.max(Money.ZERO).min(remaining);
                     LocalDate due = ((java.sql.Date) inv.get("due")).toLocalDate();
                     int idx = bucket(ChronoUnit.DAYS.between(due, asOf));
                     b[idx] = b[idx].add(amount);

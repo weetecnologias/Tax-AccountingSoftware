@@ -1,0 +1,67 @@
+[
+  {
+    "code": "IN-STANDARD", "version": 1, "name": "Proprietor or individual",
+    "description": "Schedule III headings with one capital account and drawings. Suits sole proprietors, individuals and families (HUF).",
+    "entityTypes": ["INDIVIDUAL", "HUF", "PROPRIETORSHIP"],
+    "remove": [], "rename": {}, "add": []
+  },
+  {
+    "code": "IN-COMPANY", "version": 1, "name": "Company",
+    "description": "Share capital, reserves, deferred tax, director pay, audit fees and income-tax ledgers for companies.",
+    "entityTypes": ["PRIVATE_LIMITED", "PUBLIC_LIMITED", "ONE_PERSON_COMPANY"],
+    "remove": ["3300"],
+    "rename": { "3100": "Equity Share Capital" },
+    "add": [
+      { "code": "1235", "name": "Deferred Tax Asset", "type": "ASSET", "parent": "1200" },
+      { "code": "2155", "name": "Provision for Income Tax", "type": "LIABILITY", "parent": "2100", "subtype": "TAX" },
+      { "code": "2165", "name": "Dividend Payable", "type": "LIABILITY", "parent": "2100" },
+      { "code": "2220", "name": "Deferred Tax Liability", "type": "LIABILITY", "parent": "2200" },
+      { "code": "2230", "name": "Loans from Directors", "type": "LIABILITY", "parent": "2200" },
+      { "code": "3150", "name": "Securities Premium", "type": "EQUITY", "parent": "3000" },
+      { "code": "3210", "name": "General Reserve", "type": "EQUITY", "parent": "3000" },
+      { "code": "5230", "name": "Directors' Remuneration", "type": "EXPENSE", "parent": "5200" },
+      { "code": "5525", "name": "Audit Fees", "type": "EXPENSE", "parent": "5500" },
+      { "code": "5570", "name": "Company Law and Filing Fees", "type": "EXPENSE", "parent": "5500" },
+      { "code": "5580", "name": "Corporate Social Responsibility", "type": "EXPENSE", "parent": "5500" },
+      { "code": "5600", "name": "Tax Expense", "type": "EXPENSE", "group": true, "parent": "5000" },
+      { "code": "5610", "name": "Current Tax", "type": "EXPENSE", "parent": "5600", "subtype": "INCOME_TAX" },
+      { "code": "5620", "name": "Deferred Tax", "type": "EXPENSE", "parent": "5600", "subtype": "INCOME_TAX" }
+    ]
+  },
+  {
+    "code": "IN-PARTNERSHIP", "version": 1, "name": "Partnership or LLP",
+    "description": "Partners' capital and current accounts, interest on capital and partners' remuneration.",
+    "entityTypes": ["PARTNERSHIP_FIRM", "LLP"],
+    "remove": ["3300"],
+    "rename": { "3100": "Partners' Capital Accounts" },
+    "add": [
+      { "code": "2155", "name": "Provision for Income Tax", "type": "LIABILITY", "parent": "2100", "subtype": "TAX" },
+      { "code": "2230", "name": "Loans from Partners", "type": "LIABILITY", "parent": "2200" },
+      { "code": "3110", "name": "Partners' Current Accounts", "type": "EQUITY", "parent": "3000" },
+      { "code": "5240", "name": "Partners' Remuneration", "type": "EXPENSE", "parent": "5200" },
+      { "code": "5330", "name": "Interest on Partners' Capital", "type": "EXPENSE", "parent": "5300" },
+      { "code": "5525", "name": "Audit Fees", "type": "EXPENSE", "parent": "5500" },
+      { "code": "5600", "name": "Tax Expense", "type": "EXPENSE", "group": true, "parent": "5000" },
+      { "code": "5610", "name": "Current Tax", "type": "EXPENSE", "parent": "5600", "subtype": "INCOME_TAX" }
+    ]
+  },
+  {
+    "code": "IN-NONPROFIT", "version": 1, "name": "Trust, society or association",
+    "description": "Corpus and earmarked funds, donations, grants and programme spending.",
+    "entityTypes": ["TRUST", "SOCIETY", "AOP", "BOI", "LOCAL_AUTHORITY", "ARTIFICIAL_JURIDICAL_PERSON", "GOVERNMENT"],
+    "remove": ["3300"],
+    "rename": { "3100": "Corpus Fund", "3200": "Income and Expenditure Account (Accumulated)" },
+    "add": [
+      { "code": "2180", "name": "Unspent Grants", "type": "LIABILITY", "parent": "2100" },
+      { "code": "3120", "name": "Earmarked Funds", "type": "EQUITY", "parent": "3000" },
+      { "code": "4300", "name": "Donations and Grants", "type": "INCOME", "group": true, "parent": "4000" },
+      { "code": "4310", "name": "Voluntary Contributions", "type": "INCOME", "parent": "4300" },
+      { "code": "4320", "name": "Grants Received", "type": "INCOME", "parent": "4300" },
+      { "code": "4330", "name": "Membership Subscriptions", "type": "INCOME", "parent": "4300" },
+      { "code": "5525", "name": "Audit Fees", "type": "EXPENSE", "parent": "5500" },
+      { "code": "5700", "name": "Programme Expenses", "type": "EXPENSE", "group": true, "parent": "5000" },
+      { "code": "5710", "name": "Charitable Programmes", "type": "EXPENSE", "parent": "5700" },
+      { "code": "5720", "name": "Donations Given", "type": "EXPENSE", "parent": "5700" }
+    ]
+  }
+]

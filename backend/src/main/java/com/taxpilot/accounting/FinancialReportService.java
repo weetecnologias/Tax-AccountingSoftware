@@ -281,6 +281,55 @@ public class FinancialReportService {
                 side(running));
     }
 
+    // ---------------------------------------------------------------- cash and bank book
+
+    /** {@code contra} marks money moved between the client's own cash and bank ledgers. */
+    public record CashBookLine(UUID journalId, String entryNumber, LocalDate date, String particulars, String narration, String receipt, String payment, String balance, boolean contra) {
+    }
+
+    public record CashBookDay(LocalDate date, String opening, String receipts, String payments, String closing, List<CashBookLine> lines) {
+    }
+
+    /** {@code negativeDays} lists the days on which more cash went out than was in hand; always empty for a bank ledger. */
+    public record CashBook(ReportHeader header, UUID accountId, String code, String name, boolean bank, String opening, List<CashBookDay> days, String receipts, String payments, String closing, List<LocalDate> negativeDays) {
+    }
+
+    public CashBook cashBook(UUID clientId, UUID accountId, LocalDate from, LocalDate to) {
+        LedgerAccount a = accounts.find(accountId);
+        if (!"CASH".equals(a.getSubtype()) && !"BANK".equals(a.getSubtype())) throw ApiException.field("accountId", "Choose a cash or bank ledger");
+        GeneralLedger gl = ledger(clientId, accountId, from, to);
+        boolean bank = "BANK".equals(a.getSubtype());
+        record Other(String names, boolean contra) {
+        }
+        Map<UUID, Other> others = new HashMap<>();
+        jdbc.query("""
+                select l.journal_entry_id, string_agg(distinct x.name, ', ' order by x.name), bool_and(coalesce(x.subtype, '') in ('CASH','BANK'))
+                from journal_entry_lines l join ledger_accounts x on x.id = l.account_id
+                where l.account_id <> ? and l.journal_entry_id in (select m.journal_entry_id from journal_entry_lines m join journal_entries e on e.id = m.journal_entry_id
+                    where m.account_id = ? and e.status = 'POSTED' and e.entry_date between ? and ?) group by 1""",
+                rs -> { others.put(rs.getObject(1, UUID.class), new Other(rs.getString(2), rs.getBoolean(3))); }, accountId, accountId, from, to);
+        BigDecimal running = new BigDecimal(gl.openingBalance()).multiply(BigDecimal.valueOf("Cr".equals(gl.openingSide()) ? -1 : 1));
+        BigDecimal opening = running;
+        Map<LocalDate, List<LedgerLine>> byDay = new LinkedHashMap<>();
+        gl.lines().forEach(l -> byDay.computeIfAbsent(l.entryDate(), d -> new ArrayList<>()).add(l));
+        List<CashBookDay> days = new ArrayList<>();
+        List<LocalDate> negative = new ArrayList<>();
+        for (var day : byDay.entrySet()) {
+            BigDecimal start = running, in = Money.ZERO, out = Money.ZERO;
+            List<CashBookLine> lines = new ArrayList<>();
+            for (LedgerLine l : day.getValue()) {
+                in = in.add(new BigDecimal(l.debit()));
+                out = out.add(new BigDecimal(l.credit()));
+                running = running.add(new BigDecimal(l.debit())).subtract(new BigDecimal(l.credit()));
+                Other o = others.getOrDefault(l.journalId(), new Other(a.getName(), false));
+                lines.add(new CashBookLine(l.journalId(), l.entryNumber(), l.entryDate(), o.names(), l.narration(), l.debit(), l.credit(), Money.str(running), o.contra()));
+            }
+            if (!bank && running.signum() < 0) negative.add(day.getKey());
+            days.add(new CashBookDay(day.getKey(), Money.str(start), Money.str(in), Money.str(out), Money.str(running), lines));
+        }
+        return new CashBook(gl.header(), accountId, a.getCode(), a.getName(), bank, Money.str(opening), days, gl.totalDebit(), gl.totalCredit(), Money.str(running), negative);
+    }
+
     // ---------------------------------------------------------------- internals
 
     private record Balance(UUID id, String code, String name, AccountType type, String groupName, BigDecimal debit,

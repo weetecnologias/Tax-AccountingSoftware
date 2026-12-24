@@ -12,6 +12,9 @@ import { formatINR } from "@/lib/money";
 import { formatDate, formatDateTime, humanize } from "@/lib/utils";
 import type { BalanceSheet, ExportReport, GeneralLedger, ProfitAndLoss, ReportHeader, StatementSection, TrialBalance } from "@/types/accounting";
 
+import { PeriodSelect } from "./PeriodSelect";
+import { ReviewBar } from "./ReviewBar";
+
 export const amt = "text-right font-mono tabular-nums whitespace-nowrap";
 
 export type ExportSpec = { report: ExportReport; params: Record<string, string | null | undefined> };
@@ -62,6 +65,7 @@ export function ReportFrame({ header, title, controls, onExport, exportSpec, chi
           <p className="text-xs text-muted">{header.basis} · generated {formatDateTime(header.generatedAt)} · amounts in ₹</p>
         </div>
       )}
+      {header && exportSpec && <ReviewBar clientId={header.clientId} spec={exportSpec} />}
       {children}
       {header?.preparedBy.footer && <p className="border-t border-line px-5 py-2 text-center text-[11px] text-muted">{header.preparedBy.footer}</p>}
     </Card>
@@ -96,7 +100,7 @@ export function TrialBalanceTab({ clientId }: { clientId: string }) {
   const d = q.data;
   return (
     <ReportFrame header={d?.header} title="Trial balance" exportSpec={{ report: "TRIAL_BALANCE", params: { asOf: r.to } }}
-      controls={<Field label="As at" htmlFor="tb-asof"><Input id="tb-asof" type="date" value={r.to} onChange={(e) => r.setTo(e.target.value)} /></Field>}
+      controls={<><PeriodSelect asOf clientId={clientId} to={r.to} onPick={(_, t) => r.setTo(t)} /><Field label="As at" htmlFor="tb-asof"><Input id="tb-asof" type="date" value={r.to} onChange={(e) => r.setTo(e.target.value)} /></Field></>}
       onExport={d ? () => downloadCsv(`trial-balance-${r.to}.csv`, ["Code", "Account", "Group", "Debit", "Credit"],
         [...d.rows.map((x) => [x.code, x.name, x.groupName, x.debit, x.credit]), ["", "Total", "", d.totalDebit, d.totalCredit]]) : undefined}>
       {q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : !d ? <Skeleton className="m-4 h-40" /> : d.rows.length === 0 ? (
@@ -196,6 +200,7 @@ export function ProfitLossTab({ clientId }: { clientId: string }) {
     <ReportFrame header={d?.header} title="Statement of profit and loss"
       exportSpec={{ report: "PROFIT_LOSS", params: { from: r.from, to: r.to, ...cmp } }}
       controls={<>
+        <PeriodSelect clientId={clientId} from={r.from} to={r.to} onPick={(f, t) => { r.setFrom(f); r.setTo(t); }} />
         <Field label="From" htmlFor="pl-from"><Input id="pl-from" type="date" value={r.from} onChange={(e) => r.setFrom(e.target.value)} /></Field>
         <Field label="To" htmlFor="pl-to"><Input id="pl-to" type="date" value={r.to} onChange={(e) => r.setTo(e.target.value)} /></Field>
         <CompareToggle id="pl-compare" checked={compare} onChange={setCompare} />
@@ -238,6 +243,7 @@ export function BalanceSheetTab({ clientId }: { clientId: string }) {
   return (
     <ReportFrame header={d?.header} title="Balance sheet" exportSpec={{ report: "BALANCE_SHEET", params: { asOf: r.to, ...cmp } }}
       controls={<>
+        <PeriodSelect asOf clientId={clientId} to={r.to} onPick={(_, t) => r.setTo(t)} />
         <Field label="As at" htmlFor="bs-asof"><Input id="bs-asof" type="date" value={r.to} onChange={(e) => r.setTo(e.target.value)} /></Field>
         <CompareToggle id="bs-compare" checked={compare} onChange={setCompare} />
       </>}
@@ -300,6 +306,7 @@ export function LedgerTab({ clientId }: { clientId: string }) {
             {ledgers.map((a) => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}
           </Select>
         </Field>
+        <PeriodSelect clientId={clientId} from={r.from} to={r.to} onPick={(f, t) => { r.setFrom(f); r.setTo(t); }} />
         <Field label="From" htmlFor="gl-from"><Input id="gl-from" type="date" value={r.from} onChange={(e) => r.setFrom(e.target.value)} /></Field>
         <Field label="To" htmlFor="gl-to"><Input id="gl-to" type="date" value={r.to} onChange={(e) => r.setTo(e.target.value)} /></Field>
       </>}

@@ -92,7 +92,7 @@ class PortalIT extends AccountingTestSupport {
                 if (!p.startsWith("/api/v1/") || p.startsWith("/api/v1/portal") || p.startsWith("/api/v1/auth/") || p.startsWith("/api/v1/reference") || p.startsWith("/api/v1/notifications") || p.startsWith("/api/v1/openapi")) continue;
                 String u = p.replaceAll("\\{(clientId|id)}", firstClient).replaceAll("\\{[^}]+}", firstClient);
                 int code = mvc.perform(authed(p.endsWith("audit-logs") ? get(u) : get(u).param("clientId", firstClient).param("asOf", "2026-09-30").param("from", "2026-04-01").param("to", "2026-09-30").param("period", "2026-06").param("tax", "TDS").param("startYear", "2026")
-                        .param("accountId", firstClient).param("format", "PDF").param("kind", p.endsWith("ageing") ? "RECEIVABLE" : "EINVOICE").param("date", "2026-06-01").param("financialYear", "2026-27").param("report", "TRIAL_BALANCE").param("type", "SALES"), mine))
+                        .param("accountId", firstClient).param("partyId", firstClient).param("format", "PDF").param("kind", p.endsWith("ageing") || p.endsWith("settlements") ? "RECEIVABLE" : "EINVOICE").param("date", "2026-06-01").param("financialYear", "2026-27").param("report", "TRIAL_BALANCE").param("type", "SALES"), mine))
                         .andReturn().getResponse().getStatus();
                 if (code != 403) open.add(p + " " + code);
             }

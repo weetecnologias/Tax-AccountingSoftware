@@ -425,4 +425,4 @@ export type GenerateResult = { createdJournalIds: string[]; skipped: string[] };
 
 
 export type ExportReport = "TRIAL_BALANCE" | "PROFIT_LOSS" | "BALANCE_SHEET" | "CASH_FLOW" | "LEDGER" | "AGEING_RECEIVABLE"
-  | "AGEING_PAYABLE" | "SALES_REGISTER" | "PURCHASE_REGISTER";
+  | "AGEING_PAYABLE" | "SALES_REGISTER" | "PURCHASE_REGISTER" | "CASH_BOOK";

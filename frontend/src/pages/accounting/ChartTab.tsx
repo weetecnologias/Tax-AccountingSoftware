@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, Pencil, Plus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { attempt } from "@/components/form-dialog";
 import { Badge, Button, Card, CardHeader, Dialog, Field, Input, Select, Table, Td, Th } from "@/components/ui";
 import { useAccounts } from "@/hooks/useAccounting";
 import { api } from "@/lib/api";
@@ -38,6 +39,8 @@ export function ChartTab({ clientId, closed }: { clientId: string; closed: boole
   const [editing, setEditing] = useState<Account | "new" | null>(null);
   const tree = useMemo(() => asTree(accounts.data ?? []), [accounts.data]);
   const editable = can("ACCOUNTING_WRITE") && !closed;
+  const queryClient = useQueryClient();
+  const update = useQuery({ queryKey: ["accounting", clientId, "accounts", "update"], queryFn: () => api.get<{ update: { name: string; appliedVersion: number; latestVersion: number; missing: { code: string; name: string }[] } | null }>(`/accounting/chart-of-accounts/update?clientId=${clientId}`) }).data?.update;
 
   return (
     <Card>
@@ -49,6 +52,10 @@ export function ChartTab({ clientId, closed }: { clientId: string; closed: boole
           </Button>
           {editable && <Button size="sm" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add account</Button>}
         </>} />
+      {update && update.missing.length > 0 && <div className="flex flex-wrap items-center gap-3 border-b border-line bg-mint/60 px-5 py-3 text-sm">
+        <p className="flex-1">Version {update.latestVersion} of “{update.name}” has {update.missing.length} ledger{update.missing.length > 1 ? "s" : ""} this client does not have: {update.missing.slice(0, 5).map((m) => m.name).join(", ")}{update.missing.length > 5 ? "…" : ""}</p>
+        {editable && <Button size="sm" onClick={() => attempt(async () => { await api.post("/accounting/chart-of-accounts/update", { clientId }); await queryClient.invalidateQueries({ queryKey: ["accounting", clientId, "accounts"] }); }, "Ledgers added")}>Add them</Button>}
+      </div>}
       <Table>
         <thead><tr><Th>Code</Th><Th>Name</Th><Th>Type</Th><Th>Kind</Th><Th>Status</Th><Th /></tr></thead>
         <tbody>

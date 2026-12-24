@@ -27,9 +27,13 @@ import jakarta.validation.constraints.NotNull;
 public class BankingController {
 
     private final ReconciliationService service;
+    private final StatementUploads uploads;
+    private final tools.jackson.databind.json.JsonMapper json;
 
-    public BankingController(ReconciliationService service) {
+    public BankingController(ReconciliationService service, StatementUploads uploads, tools.jackson.databind.json.JsonMapper json) {
         this.service = service;
+        this.uploads = uploads;
+        this.json = json;
     }
 
     public record MatchRequest(@NotNull UUID lineId) {
@@ -47,9 +51,25 @@ public class BankingController {
     @PostMapping(path = "/statements", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     @PreAuthorize("hasAuthority('ACCOUNTING_WRITE')")
-    public ReconciliationService.ImportResult upload(@RequestParam UUID clientId, @RequestParam UUID ledgerAccountId,
-                                                     @RequestPart("file") MultipartFile file) {
-        return service.importStatement(clientId, ledgerAccountId, file);
+    public StatementUploads.UploadResult upload(@RequestParam UUID clientId, @RequestParam UUID ledgerAccountId, @RequestPart("file") MultipartFile file,
+                                                @RequestParam(required = false) String layout, @RequestParam(defaultValue = "false") boolean remember) {
+        return uploads.upload(clientId, ledgerAccountId, file, layout(layout), remember);
+    }
+
+    /** The first rows of a file and how its columns would be read. Nothing is stored. */
+    @PostMapping(path = "/statements/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAuthority('ACCOUNTING_WRITE')")
+    public StatementUploads.Preview preview(@RequestParam UUID clientId, @RequestParam UUID ledgerAccountId, @RequestPart("file") MultipartFile file) {
+        return uploads.preview(clientId, ledgerAccountId, file);
+    }
+
+    private BankStatementParser.Layout layout(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try {
+            return json.readValue(raw, BankStatementParser.Layout.class);
+        } catch (tools.jackson.core.JacksonException e) {
+            throw com.taxpilot.common.ApiException.field("layout", "The column layout could not be read");
+        }
     }
 
     @GetMapping("/statements/{id}")

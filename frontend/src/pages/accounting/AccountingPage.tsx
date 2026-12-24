@@ -8,8 +8,10 @@ import { Button, Card, CardHeader, Field, Input, Select, Tabs, TabsContent, Tabs
 import { useAccounts, useClientOptions, usePeriods } from "@/hooks/useAccounting";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { useChartTemplates } from "@/pages/settings/ChartTemplatesTab";
 import type { ClientDetail } from "@/types/api";
 import { BankTab } from "./BankTab";
+import { CashBookTab } from "./CashBookTab";
 import { ChartTab } from "./ChartTab";
 import { InvoicesTab } from "./InvoicesTab";
 import { PartiesTab } from "./PartiesTab";
@@ -91,7 +93,7 @@ export function AccountingPage() {
       ) : accounts.isPending || periods.isPending || client.isPending ? (
         <Skeleton className="h-64" />
       ) : accounts.data.length === 0 || periods.data?.length === 0 ? (
-        <SetupCard clientId={clientId} needsChart={accounts.data.length === 0} needsYear={periods.data?.length === 0}
+        <SetupCard clientId={clientId} entityType={client.data?.entityType ?? ""} needsChart={accounts.data.length === 0} needsYear={periods.data?.length === 0}
           fyStartMonth={client.data?.fyStartMonth ?? 4} canWrite={can("ACCOUNTING_WRITE")} closed={client.data?.status === "CLOSED"} />
       ) : (
         <Tabs value={tab} onValueChange={(v) => setParam("tab", v)}>
@@ -102,6 +104,7 @@ export function AccountingPage() {
             <TabsTrigger value="items">Items &amp; stock</TabsTrigger>
             <TabsTrigger value="recurring">Recurring</TabsTrigger>
             <TabsTrigger value="bank">Bank reconciliation</TabsTrigger>
+            <TabsTrigger value="cash-book">Cash &amp; bank book</TabsTrigger>
             <TabsTrigger value="trial-balance">Trial balance</TabsTrigger>
             <TabsTrigger value="profit-loss">Profit &amp; loss</TabsTrigger>
             <TabsTrigger value="balance-sheet">Balance sheet</TabsTrigger>
@@ -122,6 +125,7 @@ export function AccountingPage() {
           {can("ACCOUNTING_WRITE") && <TabsContent value="import" className="mt-5"><ImportTab key={clientId} clientId={clientId} active={client.data?.status === "ACTIVE"} /></TabsContent>}
           <TabsContent value="recurring" className="mt-5"><RecurringTab clientId={clientId} active={client.data?.status === "ACTIVE"} /></TabsContent>
           <TabsContent value="bank" className="mt-5"><BankTab clientId={clientId} closed={client.data?.status === "CLOSED"} /></TabsContent>
+          <TabsContent value="cash-book" className="mt-5"><CashBookTab clientId={clientId} /></TabsContent>
           <TabsContent value="trial-balance" className="mt-5"><TrialBalanceTab clientId={clientId} /></TabsContent>
           <TabsContent value="profit-loss" className="mt-5"><ProfitLossTab clientId={clientId} /></TabsContent>
           <TabsContent value="balance-sheet" className="mt-5"><BalanceSheetTab clientId={clientId} /></TabsContent>
@@ -137,15 +141,20 @@ export function AccountingPage() {
   );
 }
 
-function SetupCard({ clientId, needsChart, needsYear, fyStartMonth, canWrite, closed }: {
-  clientId: string; needsChart: boolean; needsYear: boolean; fyStartMonth: number; canWrite: boolean; closed: boolean;
+function SetupCard({ clientId, entityType, needsChart, needsYear, fyStartMonth, canWrite, closed }: {
+  clientId: string; entityType: string; needsChart: boolean; needsYear: boolean; fyStartMonth: number; canWrite: boolean; closed: boolean;
 }) {
   const queryClient = useQueryClient();
   const [fy, setFy] = useState(suggestFy(fyStartMonth));
+  const templates = useChartTemplates();
+  const [template, setTemplate] = useState("");
+  const usable = (templates.data ?? []).filter((t) => !t.retired);
+  const fits = usable.filter((t) => t.entityTypes.includes(entityType));
+  const chosen = template || (fits.find((t) => !t.builtIn) ?? fits[0])?.code || "";
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["accounting", clientId] });
   const applyTemplate = useMutation({
-    mutationFn: () => api.post("/accounting/chart-of-accounts/apply-template", { clientId }),
-    onSuccess: () => { toast.success("Standard chart of accounts created"); refresh(); },
+    mutationFn: () => api.post("/accounting/chart-of-accounts/apply-template", { clientId, template: chosen || null }),
+    onSuccess: () => { toast.success("Chart of accounts created"); refresh(); },
     onError: (e) => toast.error(e instanceof Error ? e.message : "Failed"),
   });
   const openYear = useMutation({
@@ -165,8 +174,9 @@ function SetupCard({ clientId, needsChart, needsYear, fyStartMonth, canWrite, cl
           <p className="flex items-center gap-2 font-medium"><BookOpen className="h-4 w-4 text-emerald" /> 1. Chart of accounts</p>
           {needsChart ? (
             <>
-              <p className="mt-1 text-sm text-muted">Creates the standard Indian chart (Schedule III headings, GST input and output ledgers). You can add or rename accounts afterwards.</p>
-              <Button className="mt-3" loading={applyTemplate.isPending} onClick={() => applyTemplate.mutate()}>Apply standard chart</Button>
+              <p className="mt-1 text-sm text-muted">Creates the ledgers for this kind of client, with GST and TDS ledgers included. You can add or rename accounts afterwards.</p>
+              <div className="mt-3 flex gap-2"><Select aria-label="Chart to start from" value={chosen} onChange={(e) => setTemplate(e.target.value)}>{usable.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</Select>
+                <Button loading={applyTemplate.isPending} onClick={() => applyTemplate.mutate()}>Use this chart</Button></div>
             </>
           ) : <p className="mt-1 text-sm text-emerald">Done</p>}
         </div>

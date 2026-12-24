@@ -1,16 +1,11 @@
 package com.taxpilot.accounting;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.UncheckedIOException;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,73 +16,24 @@ import com.taxpilot.audit.AuditService;
 import com.taxpilot.clients.ClientService;
 import com.taxpilot.common.ApiException;
 
-import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class ChartOfAccountsService {
 
-    static final String TEMPLATE_RESOURCE = "accounting/coa-template-in-v1.json";
-
     private final LedgerAccountRepository accounts;
     private final ClientService clients;
     private final AuditService audit;
-    private final JsonMapper json;
 
-    public ChartOfAccountsService(LedgerAccountRepository accounts, ClientService clients, AuditService audit,
-                                  JsonMapper json) {
+    public ChartOfAccountsService(LedgerAccountRepository accounts, ClientService clients, AuditService audit) {
         this.accounts = accounts;
         this.clients = clients;
         this.audit = audit;
-        this.json = json;
-    }
-
-    /** "group" is optional in the template file and defaults to false. */
-    record TemplateAccount(String code, String name, String type,
-                           @com.fasterxml.jackson.annotation.JsonProperty("group") Boolean groupFlag,
-                           String parent, String subtype) {
-        boolean group() {
-            return Boolean.TRUE.equals(groupFlag);
-        }
-    }
-
-    record Template(String templateId, int version, String description, List<TemplateAccount> accounts) {
     }
 
     @Transactional(readOnly = true)
     public List<AccountDto> list(UUID clientId) {
         clients.find(clientId);
         return accounts.findByClientIdOrderByCodeAsc(clientId).stream().map(this::toDto).toList();
-    }
-
-    @Transactional
-    public List<AccountDto> applyTemplate(UUID clientId) {
-        clients.findOpen(clientId);
-        if (accounts.existsByClientId(clientId)) {
-            throw ApiException.conflict("COA_EXISTS",
-                    "This client already has a chart of accounts. Add or edit accounts individually.");
-        }
-        Template template = loadTemplate();
-        Map<String, UUID> idsByCode = new HashMap<>();
-        for (TemplateAccount t : template.accounts()) {
-            LedgerAccount a = new LedgerAccount(clientId, t.code(), t.name(), AccountType.valueOf(t.type()), t.group(),
-                    template.templateId() + ":" + t.code());
-            a.setSubtype(t.subtype());
-            a.setCashFlowCategory(LedgerAccount.defaultCashFlowCategory(a.getAccountType(), t.subtype(),
-                    a.getTemplateCode(), t.group()));
-            if (t.parent() != null) {
-                UUID parentId = idsByCode.get(t.parent());
-                if (parentId == null) {
-                    throw new IllegalStateException("Template parent must precede child: " + t.code());
-                }
-                a.setParentId(parentId);
-            }
-            accounts.save(a);
-            idsByCode.put(t.code(), a.getId());
-        }
-        audit.record("COA_TEMPLATE_APPLIED", "CLIENT", clientId, clientId,
-                Map.of("template", template.templateId(), "version", template.version(),
-                        "accounts", template.accounts().size()));
-        return list(clientId);
     }
 
     @Transactional
@@ -183,14 +129,6 @@ public class ChartOfAccountsService {
         } else {
             a.setCashFlowCategory(LedgerAccount.defaultCashFlowCategory(req.accountType(), a.getSubtype(),
                     a.getTemplateCode(), false));
-        }
-    }
-
-    Template loadTemplate() {
-        try (InputStream in = new ClassPathResource(TEMPLATE_RESOURCE).getInputStream()) {
-            return json.readValue(in, Template.class);
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
         }
     }
 

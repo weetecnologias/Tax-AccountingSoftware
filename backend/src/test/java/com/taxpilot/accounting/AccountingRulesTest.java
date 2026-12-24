@@ -66,15 +66,17 @@ class AccountingRulesTest {
 
     @Test
     void standardTemplateIsWellFormed() {
-        ChartOfAccountsService svc = new ChartOfAccountsService(null, null, null, JsonMapper.builder().build());
-        ChartOfAccountsService.Template t = svc.loadTemplate();
+        for (ChartTemplateService.Template t : ChartTemplateService.loadBuiltIn(JsonMapper.builder().build()).values()) wellFormed(t);
+    }
+
+    private static void wellFormed(ChartTemplateService.Template t) {
         Set<String> codes = new HashSet<>();
-        Map<String, ChartOfAccountsService.TemplateAccount> byCode = new HashMap<>();
-        for (ChartOfAccountsService.TemplateAccount a : t.accounts()) {
+        Map<String, ChartTemplateService.TemplateAccount> byCode = new HashMap<>();
+        for (ChartTemplateService.TemplateAccount a : t.accounts()) {
             assertThat(codes.add(a.code())).as("duplicate code " + a.code()).isTrue();
             AccountType.valueOf(a.type());
             if (a.parent() != null) {
-                ChartOfAccountsService.TemplateAccount parent = byCode.get(a.parent());
+                ChartTemplateService.TemplateAccount parent = byCode.get(a.parent());
                 assertThat(parent).as("parent of " + a.code() + " must come first").isNotNull();
                 assertThat(parent.group()).as(a.parent() + " must be a group").isTrue();
                 assertThat(parent.type()).as("type of " + a.code()).isEqualTo(a.type());

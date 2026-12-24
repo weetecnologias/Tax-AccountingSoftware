@@ -36,6 +36,7 @@ public class KeyRotation implements JobHandler {
             new String[]{"bank_accounts", "account_number_encrypted", "id"},
             new String[]{"users", "mfa_secret_encrypted", "id"},
             new String[]{"users", "mfa_pending_encrypted", "id"},
+            new String[]{"bank_statement_uploads", "data_encrypted", "id"},
             new String[]{"platform_secrets", "value_encrypted", "name"});
     private static final int BATCH = 200;
 

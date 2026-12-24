@@ -8,6 +8,8 @@ import { downloadCsv } from "@/lib/csv";
 import { formatINR } from "@/lib/money";
 import { formatDate } from "@/lib/utils";
 import type { Ageing, CashFlow, CashFlowSection, Register, ReportHeader } from "@/types/accounting";
+import { PeriodSelect } from "./PeriodSelect";
+import { SettleDialog } from "./SettleDialog";
 import { amt, BalanceCheck, ReportFrame, useRange } from "./ReportTabs";
 
 // ------------------------------------------------------------------ cash flow
@@ -29,6 +31,7 @@ export function CashFlowTab({ clientId }: { clientId: string }) {
     <ReportFrame header={d?.header} title="Cash flow statement (indirect method)"
       exportSpec={{ report: "CASH_FLOW", params: { from: r.from, to: r.to } }}
       controls={<>
+        <PeriodSelect clientId={clientId} from={r.from} to={r.to} onPick={(f, t) => { r.setFrom(f); r.setTo(t); }} />
         <Field label="From" htmlFor="cf-from"><Input id="cf-from" type="date" value={r.from} onChange={(e) => r.setFrom(e.target.value)} /></Field>
         <Field label="To" htmlFor="cf-to"><Input id="cf-to" type="date" value={r.to} onChange={(e) => r.setTo(e.target.value)} /></Field>
       </>}>
@@ -80,6 +83,7 @@ export function AgeingTab({ clientId }: { clientId: string }) {
   const today = new Date().toISOString().slice(0, 10);
   const [kind, setKind] = useState<"RECEIVABLE" | "PAYABLE">("RECEIVABLE");
   const [asOf, setAsOf] = useState(today);
+  const [settling, setSettling] = useState<string | null>(null);
   const q = useQuery({
     queryKey: ["accounting", clientId, "ageing", kind, asOf],
     queryFn: () => api.get<Ageing>(`/accounting/ageing${qs({ clientId, kind, asOf })}`),
@@ -102,6 +106,7 @@ export function AgeingTab({ clientId }: { clientId: string }) {
             <option value="PAYABLE">Payables (vendors)</option>
           </Select>
         </Field>
+        <PeriodSelect asOf clientId={clientId} to={asOf} onPick={(_, x) => setAsOf(x)} />
         <Field label="As at" htmlFor="ag-asof"><Input id="ag-asof" type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} /></Field>
       </>}
       onExport={d ? () => downloadCsv(`${kind.toLowerCase()}-ageing-${asOf}.csv`, [label, "GSTIN", "Outstanding", ...d.bucketLabels, "Not linked", "Advance"],
@@ -123,7 +128,7 @@ export function AgeingTab({ clientId }: { clientId: string }) {
               <tbody>
                 {d.rows.map((x) => (
                   <tr key={x.partyId ?? "unassigned"}>
-                    <Td>{x.partyName}{x.gstin && <span className="block font-mono text-xs text-muted">{x.gstin}</span>}</Td>
+                    <Td>{x.partyId ? <button type="button" className="text-left text-primary hover:underline" onClick={() => setSettling(x.partyId)}>{x.partyName}</button> : x.partyName}{x.gstin && <span className="block font-mono text-xs text-muted">{x.gstin}</span>}</Td>
                     <Td className={`${amt} font-medium`}>{formatINR(x.outstanding)}</Td>
                     {x.buckets.map((b, i) => <Td key={i} className={`${amt} ${i === 4 && b !== "0.00" ? "text-danger" : ""}`}>{formatINR(b, { blankZero: true })}</Td>)}
                     <Td className={amt}>{formatINR(x.unlinked, { blankZero: true })}</Td>
@@ -140,11 +145,12 @@ export function AgeingTab({ clientId }: { clientId: string }) {
           </div>
           <BalanceCheck ok={d.reconciles} label={`Agrees with the ${kind === "RECEIVABLE" ? "trade receivables" : "trade payables"} control ledger (₹${formatINR(d.controlBalance)})`} />
           <p className="px-5 pb-4 text-xs text-muted">
-            Balances are matched to the newest invoices first (payments are assumed to settle the oldest). Days are counted from each invoice's due date.
+            Choose a name to link receipts and payments to bills. What is not linked is assumed to settle the oldest bills. Days are counted from each invoice's due date.
             "Not linked" is a balance that cannot be traced to a posted invoice, such as an opening balance.
           </p>
         </>
       )}
+      {settling && <SettleDialog clientId={clientId} partyId={settling} kind={kind} onClose={() => setSettling(null)} />}
     </ReportFrame>
   );
 }
@@ -177,6 +183,7 @@ export function RegistersTab({ clientId }: { clientId: string }) {
             <option value="PURCHASE">Purchases (with debit notes)</option>
           </Select>
         </Field>
+        <PeriodSelect clientId={clientId} from={r.from} to={r.to} onPick={(f, t) => { r.setFrom(f); r.setTo(t); }} />
         <Field label="From" htmlFor="rg-from"><Input id="rg-from" type="date" value={r.from} onChange={(e) => r.setFrom(e.target.value)} /></Field>
         <Field label="To" htmlFor="rg-to"><Input id="rg-to" type="date" value={r.to} onChange={(e) => r.setTo(e.target.value)} /></Field>
       </>}

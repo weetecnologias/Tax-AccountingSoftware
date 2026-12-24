@@ -5,6 +5,8 @@ spring:
 taxpilot:
   jobs:
     poll-ms: 200
+  bank:
+    background-rows: 60
   security:
     jwt-secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQtMzItYnl0ZXMhISE=
     cookie-secure: false
