@@ -202,3 +202,35 @@ stock; budgets; Tally and PDF statement import; assistant. See `documentation/US
 
 **Not verified:** starting tax rates against the official text; the GSTR-1 file in the government's offline tool; push delivery to a real
 device; the assistant with the live model; PDF statements from real banks. Nothing is filed with any government portal.
+
+## 2026-12-24 — The rest of the backlog (branch `feature`)
+
+**Built** (migrations V16 to V21)
+- Sign-in: two-step sign-in with recovery codes, password reset by email, log of every viewed PAN or bank number, change of the encryption key.
+- Books: cash and bank book, period presets, bill settlement, reviewed report versions, column mapping for unknown bank layouts, chart
+  templates per kind of entity, large imports in the background.
+- Documents: versions, identity papers checklist, reading of scanned bills and statements with Tesseract.
+- GST: exports, SEZ and deemed exports, letters of undertaking, credit reversal under Rules 42 and 43.
+- Income tax: MAT and AMT with credit, loss set-off and carry-forward, CMA data, draft ITR-1 and ITR-4 files.
+- TDS: salaries, payments to non-residents, text files for Forms 138, 140 and 144 from tax year 2026-27.
+- Operation: containers with ClamAV and Tesseract, encrypted daily backups, CI workflow, browser tests. See `documentation/DEPLOYMENT.md`.
+
+**Tests**
+| Check | Result |
+|---|---|
+| Server, 172 tests on PostgreSQL | pass |
+| Screens, 23 unit tests; type check; production build; no known vulnerability in shipped npm packages | pass |
+| Browser, 10 steps in Chrome on the real containers with virus scanner and OCR | pass |
+| Backup restored into a scratch database and onto an empty installation: same tables, rows and files; encrypted PAN and document readable; restore over data refused; a failed backup is reported and removed | pass |
+
+**Defects found and fixed in these runs**
+- Sign-in through the web container was refused when it ran on a port other than 80 or 443.
+- The country list for non-resident payees was always empty.
+- Internal security review: the sign-in limit could be passed with an encoded address; a viewer could download full PANs in a TDS file and
+  the download was not logged; an official file could contain entries made after approval; an old document version could vouch for a new
+  one; a few large scans could block the server for everyone; a failed backup was recorded as good; the key page could say "done" too
+  early; codes could be guessed without limit inside a session.
+
+**Not verified:** the TDS files in the File Validation Utility; the GSTR-1 file in the government's offline tool; the CI workflow on GitHub until
+its first run; email with a real mail account; the assistant with the live model; the starting tax rules against the official text.
+Nothing is filed with any government portal.

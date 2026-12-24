@@ -12,6 +12,14 @@ The live definition is at `/api/v1/openapi`. All paths start with `/api/v1`; amo
 | `/gst/{registrationId}/gstr2b·reconciliation·rematch·unpaid-suppliers`, `/gst/inward/{id}/match·ims`, `/gst/itc/{invoiceId}` | GSTR-2B and credit |
 | `/invoices/{id}/portal`, `/invoices/{id}/portal/file` | E-invoice and e-way bill |
 | `/withholding`, `/withholding/preview`, `/challans` | TDS/TCS and tax payments |
+| `/withholding/employees`, `/withholding/salaries`, `/withholding/salaries/run·preview` | Salary TDS |
+| `/withholding/non-residents`, `/withholding/non-residents/payments·preview`, `/withholding/countries`, `/withholding/deductor` | Payments abroad; person responsible for TDS |
+| `/returns/{id}/itr-draft` | Draft ITR-1 and ITR-4 file |
+| `/gst/{registration}/luts`, `/invoices/{id}/shipping-bill` | Letters of undertaking, export shipping bills |
+| `/invoices/read-bill`, `/documents/{id}/versions`, `/clients/{clientId}/kyc` | Reading scanned bills, document versions, identity papers |
+| `/accounting/settlements`, `/accounting/cash-book`, `/accounting/report-versions`, `/accounting/chart-templates` | Bill settlement, cash and bank book, reviewed reports, chart templates |
+| `/jobs`, `/platform/keys` | Background work; change of the encryption key |
+| `/auth/mfa/begin·confirm·disable`, `/auth/forgot-password`, `/auth/reset-password` | Two-step sign-in and password reset |
 | `/assets`, `/tax-statements`, `/notices` | Fixed assets, AIS/26AS lines, notices |
 | `/items`, `/items/stock·closing-entry·rate-change`, `/budgets`, `/imports/tally` | Stock, budgets, Tally |
 | `/client-access/{clientId}`, `/portal` | Firm side and client side of the portal |

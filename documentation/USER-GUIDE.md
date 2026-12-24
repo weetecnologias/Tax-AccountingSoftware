@@ -43,9 +43,14 @@ TaxPilot does not read notifications from government sites by itself. Someone mu
 |---|---|
 | GST month | Invoices → approve → upload GSTR-2B → fix mismatches → prepare GSTR-1 and GSTR-3B → approve → share with client → file on the portal → record the ARN → record the challan |
 | E-invoice, e-way bill | Posted invoice → download the file → upload on the portal → record the numbers |
+| TDS on salaries | Add employees and their declarations → **Record this month** → challan → "TDS statement: salaries" → approve → download the text file → check it in the File Validation Utility → record filing |
+| Payments to non-residents | Vendor under Books → its country, status, residency certificate and Form 41 in **TDS & TCS** → payment with the treaty rate → challan → "TDS statement: non-residents" |
 | TDS/TCS | Record the deduction (rate and threshold applied) → challan → quarterly statement → approve → record filing |
 | Income tax | Books and other details → AIS/26AS lines → both regimes compared → approve → file in the department's utility → record filing |
 | Fixed assets | Register → depreciation schedule under both laws → approve → draft journal |
 | Notice | Record → dated task → draft reply → approve → send on the portal → record → close |
+| Scanned bill or statement | Upload the picture or PDF → TaxPilot reads it → a person checks every figure before saving |
+| Bill settlement | Receipt or payment → choose the bills it pays, or oldest first |
+| Loan application | Income tax, CMA data → actual and projected years → export |
 | Client documents | Ask → client is notified → uploads → accept or ask again |
 | Moving from Tally | Export XML → check → import → send journals for approval together |

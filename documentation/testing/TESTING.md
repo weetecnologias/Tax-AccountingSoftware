@@ -1,17 +1,25 @@
-# TAXPILOT AI — Testing Strategy
+# TAXPILOT AI — Testing
 
-| Layer | Tooling | Phase 1 coverage |
+| Layer | Tooling | What it covers |
 |---|---|---|
-| Backend unit | JUnit 5, AssertJ | PAN/TAN/GSTIN validators, AES-GCM crypto, client status state machine, file-type sniffing |
-| Backend integration | Spring Boot Test + Testcontainers PostgreSQL | Auth (login, lockout, refresh rotation, logout), permissions, client CRUD + maker-checker activation, documents upload/duplicate/review, audit immutability, dashboard |
-| Frontend unit | Vitest + Testing Library | Zod schemas (PAN/GSTIN), API error mapping, key components |
-| End-to-end | Manual scripted run in a browser against local stack (Phase 1); Playwright suite planned for Phase 2 | Login → create client → onboard → activate (second user) → upload → review → audit |
+| Server unit | JUnit 5, AssertJ | Validators, encryption, tax arithmetic, loss set-off, file and bill reading |
+| Server integration | Spring Boot Test, Testcontainers PostgreSQL | Every module from entry to approval; firm isolation; client logins refused on every staff address; row-level security on every table |
+| Screens unit | Vitest | Forms, money and period arithmetic, API errors |
+| Browser | Playwright, on the real containers | First sign-in, client approval by a second person, journal to trial balance, a photographed bill read by Tesseract, a test virus refused by ClamAV, GSTR-1 from invoice to portal file, client login, second firm, every main page on computer and phone width without console errors |
+| Backups | `deploy/backup/backup.sh verify` | Restores the newest backup into a scratch database and compares it |
 
-Run:
 ```
-cd backend;  mvn verify        # needs Docker running for Testcontainers
+cd backend;  mvn verify            # needs Docker
 cd frontend; npm test
 ```
 
-Acceptance gates for every phase: build green, all tests green, no unbalanced journals (Phase 2+),
-no consequential action without approval, every calculation reproducible.
+Browser tests need an **empty** installation. Never point them at real data.
+```
+sh deploy/e2e-env.sh
+docker compose --env-file deploy/e2e.env -f deploy/compose.prod.yml up -d --build --wait
+cd frontend; set -a; . ../deploy/e2e.env; set +a; npx playwright test      # E2E_CHANNEL=chrome uses the installed Chrome
+```
+
+GitHub Actions runs all of these on every push and pull request (`.github/workflows/ci.yml`).
+
+Gates: build green, tests green, no unbalanced journals, no consequential action without approval, every calculation reproducible.

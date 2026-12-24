@@ -3,8 +3,8 @@
 **Your Intelligent Accounting & Tax Department** — an AI-assisted accounting, GST, income-tax and compliance
 platform for Indian accounting operations.
 
-Current status: **Phase 1 (working foundation)** — login, users/roles, dashboard, client onboarding,
-document storage and audit log. See [PROGRESS.md](PROGRESS.md) and [documentation/BACKLOG.md](documentation/BACKLOG.md).
+Current status: accounting, GST, income tax, TDS, client portal and firm administration are built. Nothing is filed with a government portal
+directly, and the starting tax rules need a tax expert's approval. See [PROGRESS.md](PROGRESS.md) and [documentation/BACKLOG.md](documentation/BACKLOG.md).
 
 | Part | Stack | Folder |
 |---|---|---|
@@ -43,13 +43,14 @@ API documentation (dev): http://localhost:8080/swagger-ui.html · OpenAPI JSON: 
 ## Tests
 
 ```
-cd backend;  mvn verify      # 22 unit + 20 integration tests (Docker must be running for Testcontainers)
-cd frontend; npm test        # 8 unit tests
+cd backend;  mvn verify      # Docker must be running
+cd frontend; npm test
 ```
 
 ## Documentation
 
 Start with the [user guide](documentation/USER-GUIDE.md): logins, where rates are changed, and each workflow.
+- [Running on a server](documentation/DEPLOYMENT.md)
 - [Architecture](documentation/architecture/ARCHITECTURE.md) · [Database / ERD](documentation/database/ERD.md)
 - [Product requirements](documentation/prd/PRD.md) · [Phase 1 SRS](documentation/srs/SRS-Phase1.md)
 - [API contracts](documentation/api/API-Phase1.md) · [UI/UX](documentation/ui-ux/UI-UX.md)

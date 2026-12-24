@@ -1,4 +1,4 @@
-# TAXPILOT AI — Security Controls (Phase 1)
+# TAXPILOT AI — Security Controls
 
 | Area | Control |
 |---|---|
@@ -16,7 +16,15 @@
 | Headers | CSP, X-Content-Type-Options, Referrer-Policy, frame-ancestors none |
 | Logs | No request bodies, tokens or identifiers logged; request id on every line |
 
-Not yet implemented (tracked in BACKLOG.md): MFA (TOTP), password-reset email, Redis-backed distributed
-rate limit, key rotation tooling, backup/restore drills, penetration test.
+| Two-step sign-in | TOTP codes with one-time recovery codes; a firm can require it |
+| Password reset | One-time link by email, stored as a hash; needs SMTP settings |
+| Firm separation | PostgreSQL row-level security on every table with firm data; a test fails when a new table lacks it |
+| Revealed identifiers | Each time a person views a full PAN or bank number, it is recorded |
+| Rate limits | Counted in PostgreSQL, so several servers share them; falls back to memory |
+| Key change | Values and files re-encrypted by a background job, old key kept readable until nothing uses it |
+| Containers | Server runs without root, read-only, without extra privileges; the API documentation page is off |
+| Backups | Encrypted to a public key (age); the server cannot read its own backups. Restore refuses to overwrite data |
+
+Not done: an outside penetration test. Two-step sign-in is available but not forced by default.
 
 Government portal passwords and OTPs are never stored.
