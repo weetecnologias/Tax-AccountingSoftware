@@ -24,6 +24,10 @@
 | Key change | Values and files re-encrypted by a background job, old key kept readable until nothing uses it |
 | Containers | Server runs without root, read-only, without extra privileges; the API documentation page is off |
 | Backups | Encrypted to a public key (age); the server cannot read its own backups. Restore refuses to overwrite data |
+| AI | Off unless the server has a key and the firm switches it on. Client, party and employee names, PAN, GSTIN, TAN, email and phone are removed before anything is sent; the records behind a finding are never sent. What was sent is stored and shown |
+| AI team | Reads only, under the permissions of the person who started it. Answers must fit a fixed format; mentions of findings that do not exist are removed, amounts not in the records are flagged, urgent findings cannot be lowered or left out. 20 AI reviews per firm in 24 hours |
+
+Limits of the name removal: a name written differently from the client's records, or the name of a person who is in no list, is not recognised.
 
 Not done: an outside penetration test. Two-step sign-in is available but not forced by default.
 

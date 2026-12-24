@@ -234,3 +234,25 @@ device; the assistant with the live model; PDF statements from real banks. Nothi
 **Not verified:** the TDS files in the File Validation Utility; the GSTR-1 file in the government's offline tool; the CI workflow on GitHub until
 its first run; email with a real mail account; the assistant with the live model; the starting tax rules against the official text.
 Nothing is filed with any government portal.
+
+## 2026-12-24 — AI team, tax rule check, new comparison (branch `feature`)
+
+**Built** (migrations V22 and V23)
+- AI team: four specialists (accounting, GST, income tax & TDS, audit) run fixed checks on a client's records and pass findings to each other;
+  a coordinator sums up. With an AI key they also write opinions and answer each other. Findings become tasks or are dismissed with a reason.
+- All 86 starting tax rule versions compared with the law; 20 corrected as new versions that wait for a tax expert.
+  See `documentation/TAX-RULES-CHECK.md`.
+- Feature comparison made again. See `documentation/prd/FEATURE-COMPARISON.md`.
+
+**Tests**
+| Check | Result |
+|---|---|
+| Server, 181 tests on PostgreSQL | pass |
+| Screens, 25 unit tests; type check; production build | pass |
+| Browser, 11 steps in Chrome on the real containers | pass |
+| Team run on 11 made-up demo clients and the one development client | finished; findings agree with the records entered |
+
+**Found while testing:** a client without a calendar of due dates looked as if nothing was overdue. It is now shown as not checked.
+
+**Not verified:** the AI discussion with the live model (tested with a stand-in only). The rule corrections for bricks, TCS codes and some
+older due dates rest on commentary, not on the official text. The items not verified above are still open.

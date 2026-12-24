@@ -24,5 +24,7 @@ The live definition is at `/api/v1/openapi`. All paths start with `/api/v1`; amo
 | `/items`, `/items/stock·closing-entry·rate-change`, `/budgets`, `/imports/tally` | Stock, budgets, Tally |
 | `/client-access/{clientId}`, `/portal` | Firm side and client side of the portal |
 | `/assistant`, `/integrations` | Assistant and outside connections |
+| `/team/status`, `/team/overview`, `/team/runs`, `/team/runs/all`, `/team/runs/{id}` | AI team: state, open findings per client, start and read a review (`clientId`, `asOf`, `useAi`, `question`) |
+| `/team/findings/{id}/task·dismiss` | A person's decision on a finding |
 
 Client logins hold only `PORTAL_ACCESS`; every other endpoint refuses them (tested over all GET endpoints).

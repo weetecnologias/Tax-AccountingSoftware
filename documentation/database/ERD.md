@@ -67,6 +67,14 @@ Accounting integrity (database triggers, in addition to application checks):
 - Posted entries cannot be deleted or changed (only `reversed_by_id` may be set once); their lines are frozen.
 - Voucher numbers are allocated per client and financial year inside the posting transaction (no gaps).
 
+## AI team (V22)
+
+- `team_runs`: one review of one client (date checked, who started it, state, conclusion). At most one active run per client.
+- `team_findings`: findings of a run with severity, records behind them, and the person's decision (task or reason for dismissal).
+- `team_messages`: what each specialist and the coordinator wrote, and what was sent to the model.
+
+All three are separated by firm with row-level security.
+
 ## Integrity rules
 
 - `audit_logs` is **append-only**: a trigger rejects `UPDATE` and `DELETE`.

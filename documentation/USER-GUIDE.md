@@ -22,7 +22,7 @@ Every new login gets a temporary password that must be changed at first sign-in.
 | Letterhead and whether a person may approve their own work | **Settings → Organisation** | Firm administrator |
 | Staff, roles and permissions | **Settings → Users / Roles** | Firm administrator |
 | Firm limits, suspension, message to every firm | **CA Firms** | Platform administrator |
-| Assistant on or off, state of outside connections | **Settings → Connections** | Firm administrator |
+| Assistant and AI discussion on or off, state of outside connections | **Settings → Connections** | Firm administrator |
 
 ## What happens when the law changes
 
@@ -36,6 +36,22 @@ Every new login gets a temporary password that must be changed at first sign-in.
    change, and open drafts are marked "Books changed" until recalculated.
 
 TaxPilot does not read notifications from government sites by itself. Someone must enter the change.
+
+## The AI team
+
+**AI Team** in the menu. Choose a client, choose the date up to which records are checked, and press **Start the team**.
+**Check every client** does the same for all active clients, without AI and at no cost.
+
+1. Four specialists check the client's records: accounting, GST, income tax & TDS, and audit & compliance. These checks are fixed
+   programs. Every figure comes from the books, and "What was checked" lists what could not be checked and why.
+2. Each finding goes to the specialists it affects. For example, a bill entered twice is passed to GST, because credit may be claimed twice.
+3. If an administrator switched the AI on and the server has a key, each specialist writes an opinion, they answer each other, and the
+   coordinator writes a conclusion with the points on which they disagree. You can ask the team a question.
+4. You decide. **Make a task** puts the finding on the task list. **Dismiss** needs a reason; for an urgent finding it also needs a
+   partner or administrator. A dismissed finding returns when its figures change.
+
+The team cannot post, change, approve or file anything. A check that depends on a tax rule nobody has approved is skipped and shown as not checked.
+Text that the AI wrote is marked. Amounts in it that were not in the records are listed under "Check before relying on this".
 
 ## Workflows
 

@@ -80,6 +80,9 @@ Items marked **[FC]** came from the [feature comparison](prd/FEATURE-COMPARISON.
 - [ ] Try the TDS files in the File Validation Utility with a real challan (.csi) file
 - [ ] Form 138 for the last quarter (salary details): the layout is not published yet. TCS file, government deductors, correction statements
 - [ ] Form 141 for tax on property purchases
+- [ ] Rules not yet present: TCS on foreign remittance, luxury goods and tendu leaves; transfer pricing dates; single advance tax
+      instalment for presumptive taxpayers; new fees of the 2026 Act; indexation choice for land and buildings bought before 23 July 2024
+- [ ] Balance sheet and profit and loss in the Schedule III format; Form 130; payslips, PF and ESI
 - [x] Salary TDS and payments to non-residents
 - [x] CMA data **[FC]** (low priority)
 
@@ -90,14 +93,17 @@ Items marked **[FC]** came from the [feature comparison](prd/FEATURE-COMPARISON.
 
 **Assistant**
 - [x] Questions and notice drafts with identifiers removed; off by default; cannot change anything
-- [ ] First run against the live model (needs a key on the server)
+- [x] AI team: four specialists (accounting, GST, income tax & TDS, audit) and a coordinator. Fixed checks work without a key;
+      the discussion needs one. The plan named nine agents. Bill reading, matching, receivables and payables work as fixed programs
+      in their own screens instead of as separate agents.
+- [ ] First run of the assistant and the team against the live model (needs a key on the server)
 
 **Outside connections**
 - [ ] GSTN filing through a GSP, income tax filing as an ERI, bank feeds, email, SMS, WhatsApp. Each needs an agreement.
 
 ## Before real clients use it
-- [ ] **A tax expert checks all starting rule versions against the official text and approves them.** They were prepared from
-      published material and were not all confirmed on an official source.
+- [ ] **A tax expert approves the starting rule versions.** They were compared with official texts and commentary on 2026-12-24 and 20 were
+      corrected; see [TAX-RULES-CHECK.md](TAX-RULES-CHECK.md) for the sources and the open questions.
 - [ ] Try one real month per return type beside the present software and compare
 - [x] MFA, password reset by email, malware scanning, backups with a tested restore, CI, internal security review
 - [ ] A server, a domain with HTTPS, an email account, and a backup location away from the server
