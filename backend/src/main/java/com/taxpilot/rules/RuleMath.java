@@ -53,6 +53,12 @@ public final class RuleMath {
      */
     public static Withholding withhold(RuleVersion rule, BigDecimal amount, BigDecimal yearToDate, BigDecimal priorUntaxed,
                                        boolean individual, boolean hasPan) {
+        return withhold(rule, amount, yearToDate, priorUntaxed, individual, hasPan, individual);
+    }
+
+    /** @param person a single human being. {@code individual} also covers a Hindu undivided family, which some limits leave out. */
+    public static Withholding withhold(RuleVersion rule, BigDecimal amount, BigDecimal yearToDate, BigDecimal priorUntaxed,
+                                       boolean individual, boolean hasPan, boolean person) {
         BigDecimal rate = rule.num(individual ? "rateIndividual" : "rateOther");
         String reason = "Limit crossed";
         if (!hasPan && rule.optNum("noPanRate").isPresent() && rule.num("noPanRate").compareTo(rate) > 0) {
@@ -60,7 +66,7 @@ public final class RuleMath {
             reason = "Higher rate: PAN not available";
         }
         var single = rule.optNum("thresholdSingle");
-        var year = rule.optNum("thresholdYear");
+        var year = rule.optNum(person || rule.text("thresholdYearOthers").isBlank() ? "thresholdYear" : "thresholdYearOthers");
         BigDecimal total = yearToDate.add(amount);
         BigDecimal base;
         if (single.isEmpty() && year.isEmpty()) {

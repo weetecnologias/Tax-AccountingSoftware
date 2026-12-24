@@ -246,6 +246,23 @@ test("salaries and a payment abroad are taxed on screen", async ({ browser, requ
   expect(problems).toEqual([]);
 });
 
+test("the AI team checks a client and a finding becomes a task", async ({ browser }) => {
+  const { page, problems } = await open(browser);
+  await signIn(page, people.partner);
+  await page.getByRole("link", { name: "AI Team" }).click();
+  await page.getByRole("button", { name: "Check every client" }).click();
+  await expect(page.getByText("Checking now…")).toHaveCount(0, { timeout: 30_000 });
+  await page.goto(`/team?clientId=${clientId}`);
+  await expect(page.getByRole("heading", { name: "Coordinator's conclusion" })).toBeVisible();
+  await expect(page.getByText("From fixed checks")).toBeVisible(); // no AI key here
+  await expect(page.getByRole("region", { name: / specialist$/ })).toHaveCount(4);
+  await page.getByRole("button", { name: "Make a task" }).first().click();
+  await page.getByRole("dialog").getByLabel("Due").fill("2027-01-15");
+  await page.getByRole("dialog").getByRole("button", { name: "Make the task" }).click();
+  await expect(page.getByText(/^Task made by/)).toBeVisible();
+  expect(problems).toEqual([]);
+});
+
 test("a client sees only their own page", async ({ browser, request }) => {
   await api(request, tokens.accountant, "POST", `/client-access/${clientId}/logins`, { email: people.customer, fullName: "Kiran Rao", temporaryPassword: TEMP });
   await api(request, tokens.accountant, "POST", `/client-access/${clientId}/requests`, { title: "July bank statement", documentType: "BANK_STATEMENT" });
@@ -256,7 +273,7 @@ test("a client sees only their own page", async ({ browser, request }) => {
   await expect(page.getByRole("link", { name: "Clients", exact: true })).toHaveCount(0);
   await narrow(page);
   expect(problems).toEqual([]);
-  for (const path of ["/clients", `/clients/${clientId}`, "/users", "/tax-rules", `/accounting/trial-balance?clientId=${clientId}&asOf=2026-07-31`]) await api(request, tokens.customer, "GET", path, undefined, [403]);
+  for (const path of ["/clients", `/clients/${clientId}`, "/users", "/tax-rules", "/team/overview", `/accounting/trial-balance?clientId=${clientId}&asOf=2026-07-31`]) await api(request, tokens.customer, "GET", path, undefined, [403]);
 });
 
 test("a new firm starts empty and cannot reach the first firm's client", async ({ request }) => {
@@ -273,7 +290,7 @@ for (const [size, viewport] of [["computer", { width: 1366, height: 800 }], ["ph
     await signIn(page, people.partner);
     await expect(page.getByRole("heading").first()).toBeVisible();
     const tabs = ["journals", "invoices", "parties", "items", "recurring", "bank", "cash-book", "trial-balance", "profit-loss", "balance-sheet", "cash-flow", "ageing", "registers", "ledger", "chart", "budgets", "periods"];
-    for (const path of ["/", "/clients", `/clients/${clientId}`, "/documents", "/compliance", "/tax-rules", "/assistant", "/audit", "/settings", "/account", ...tabs.map((t) => `/accounting?clientId=${clientId}&tab=${t}`),
+    for (const path of ["/", "/clients", `/clients/${clientId}`, "/documents", "/compliance", "/tax-rules", "/team", `/team?clientId=${clientId}`, "/assistant", "/audit", "/settings", "/account", ...tabs.map((t) => `/accounting?clientId=${clientId}&tab=${t}`),
       ...["returns", "reconciliation", "tds", "challans", "income", "assets", "notices"].map((t) => `/tax?clientId=${clientId}&tab=${t}`)]) {
       await page.goto(path);
       await expect(page.getByRole("heading").first(), path).toBeVisible();

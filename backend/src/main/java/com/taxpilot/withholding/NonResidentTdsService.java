@@ -126,10 +126,17 @@ public class NonResidentTdsService {
         RuleVersion rule = rules.resolve(r.ruleCode(), on), settings = rules.resolve("TDS.NR.SETTINGS", on), surcharges = rules.resolve("TDS.NR.SURCHARGE", on), cess = rules.resolve("IT.CESS", on);
         BigDecimal year = jdbc.queryForObject("select coalesce(sum(amount),0) from withholding_entries where party_id=? and kind='NON_RESIDENT' and event_date between ? and ?", BigDecimal.class, r.partyId(), from, from.plusYears(1).minusDays(1)).add(amount);
         String payee = PAYEE.get(p.statusCode - 1);
+        // Dividends and gains of individuals have a ceiling and do not count towards the two highest steps of other income
+        BigDecimal ceiling = payee.equals("INDIVIDUAL") ? rule.optNum("surchargeMax").orElse(null) : null, steep = year;
+        if (payee.equals("INDIVIDUAL") && ceiling == null) steep = year.subtract(jdbc.queryForObject("""
+                select coalesce(sum(w.amount),0) from withholding_entries w join tax_rule_versions v on v.id=w.rule_version_id where w.party_id=? and w.kind='NON_RESIDENT' and w.event_date between ? and ? and coalesce(v.parameters->>'surchargeMax','')<>''""",
+                BigDecimal.class, r.partyId(), from, from.plusYears(1).minusDays(1)));
         BigDecimal extra = BigDecimal.ZERO;
         for (var row : surcharges.rows("items")) {
-            if (row.path("payee").asString().equals(payee) && year.compareTo(new BigDecimal(row.path("above").asString())) > 0) extra = new BigDecimal(row.path(p.oldRegime ? "rate" : "newRegimeRate").asString());
+            BigDecimal step = new BigDecimal(row.path(p.oldRegime ? "rate" : "newRegimeRate").asString("0"));
+            if (row.path("payee").asString().equals(payee) && (step.compareTo(new BigDecimal("15")) > 0 ? steep : year).compareTo(new BigDecimal(row.path("above").asString())) > 0) extra = step;
         }
+        if (ceiling != null) extra = extra.min(ceiling);
         BigDecimal factor = HUNDRED.add(extra).multiply(HUNDRED.add(cess.num("rate"))).divide(new BigDecimal("10000"), 6, RoundingMode.HALF_UP);
         BigDecimal act = rule.num(payee.equals("COMPANY") ? "rateCompany" : "rateOther").multiply(factor).setScale(3, RoundingMode.HALF_UP), treaty = null, rate = act;
         String basis = "A", reason = "Rate of the Act with surcharge " + extra.stripTrailingZeros().toPlainString() + "% and cess " + cess.text("rate") + "%";

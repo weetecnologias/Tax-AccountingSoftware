@@ -123,7 +123,7 @@ public class WithholdingService implements FilingCalculator {
                 r.clientId(), r.partyId(), r.ruleCode(), from, from.plusYears(1).minusDays(1));
         RuleVersion rule = rules.resolve(r.ruleCode(), r.eventDate());
         BigDecimal ytd = (BigDecimal) y.get("a");
-        return new Calc(rule, RuleMath.withhold(rule, amount, ytd, ((BigDecimal) y.get("u")).max(BigDecimal.ZERO), individual, pan != null), amount, ytd, pan != null, individual, (String) p.get("name"));
+        return new Calc(rule, RuleMath.withhold(rule, amount, ytd, ((BigDecimal) y.get("u")).max(BigDecimal.ZERO), individual, pan != null, pan != null && pan.charAt(3) == 'P'), amount, ytd, pan != null, individual, (String) p.get("name"));
     }
 
     @Transactional(readOnly = true)

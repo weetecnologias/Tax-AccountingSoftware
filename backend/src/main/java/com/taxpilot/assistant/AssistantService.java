@@ -95,7 +95,7 @@ public class AssistantService {
                     .append("\nDemand: ").append(n.get("demand") == null ? "none stated" : "Rs. " + n.get("demand")).append("\n</notice>\n");
         }
         sent.append("<facts>\n").append(facts(client)).append("</facts>\n");
-        String text = hide(sent.toString(), client), question = hide(r.question().trim(), client);
+        String text = hide(sent.toString(), client), question = hide(hideParties(r.question().trim(), client), client);
         AssistantModel.Reply reply = model.ask(SYSTEM, text + (r.noticeId() == null ? "Question: " : "Draft a reply to this notice for the client to send to the department. Leave [brackets] where a fact is missing. Points to use: ") + question);
         UUID id = UUID.randomUUID();
         jdbc.update("insert into assistant_exchanges (id, organisation_id, client_id, user_id, purpose, question, context_sent, answer, model, input_tokens, output_tokens) values (?,?,?,?,?,?,?,?,?,?,?)", id, Organisations.current(), client,
@@ -133,7 +133,16 @@ public class AssistantService {
         return b.toString();
     }
 
-    private String hide(String text, UUID client) {
+    /** Customers, suppliers and employees that staff mention in a question. */
+    String hideParties(String text, UUID client) {
+        if (client == null) return text;
+        String t = text;
+        for (String name : jdbc.queryForList("select name from parties where client_id=? union select name from employees where client_id=? order by 1 desc", String.class, client, client))
+            if (name.length() > 2) t = t.replaceAll("(?i)(?<![A-Za-z0-9])" + java.util.regex.Pattern.quote(name) + "(?![A-Za-z0-9])", "[party]");
+        return t;
+    }
+
+    String hide(String text, UUID client) {
         String t = text;
         if (client != null) {
             Map<String, Object> c = jdbc.queryForMap("select display_name, legal_name from clients where id=?", client);

@@ -1,4 +1,4 @@
-import { BookOpen, Building2, CalendarClock, FileText, UserRound, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Scale, ScrollText, Settings, Sparkles, Users2, X } from "lucide-react";
+import { BookOpen, Building2, CalendarClock, FileText, UserRound, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Scale, ScrollText, Settings, Sparkles, Users2, UsersRound, X } from "lucide-react";
 import { Suspense, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { PageBoundary } from "@/components/page-boundary";
@@ -15,6 +15,7 @@ const NAV = [
   { to: "/tax", label: "GST & Income Tax", icon: ReceiptIndianRupee, permission: "TAX_READ" },
   { to: "/compliance", label: "Compliance & Tasks", icon: CalendarClock, permission: "WORK_READ" },
   { to: "/tax-rules", label: "Tax Rules", icon: Scale, permission: ["DASHBOARD_READ", "TAX_RULES_WRITE", "TAX_RULES_APPROVE"] },
+  { to: "/team", label: "AI Team", icon: UsersRound, permission: "TAX_READ" },
   { to: "/assistant", label: "Assistant", icon: Sparkles, permission: "ACCOUNTING_READ" },
   { to: "/firms", label: "CA Firms", icon: Building2, permission: "PLATFORM_FIRMS" },
   { to: "/audit", label: "Audit Log", icon: ScrollText, permission: "AUDIT_READ" },

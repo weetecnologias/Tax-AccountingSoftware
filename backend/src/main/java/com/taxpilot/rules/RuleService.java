@@ -368,6 +368,7 @@ public class RuleService {
                     percent(v.text("rateOther"));
                     v.optNum("thresholdSingle");
                     v.optNum("thresholdYear");
+                    v.optNum("thresholdYearOthers");
                 }
                 case "DUE_DATE" -> {
                     if (v.integer("day") < 1 || v.integer("day") > 31 || v.integer("monthOffset") < 0 || v.integer("monthOffset") > 24) {

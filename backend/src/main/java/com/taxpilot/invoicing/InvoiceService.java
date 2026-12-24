@@ -540,7 +540,7 @@ public class InvoiceService {
         }
         LocalDate rateDate = note ? original.gstRateDate()
                 : RuleMath.gstRateDate(r.supplyDate(), r.invoiceDate(), r.advanceReceivedOn());
-        List<String> allowedRates = rates(rateDate).stream().map(RateDto::rate).toList();
+        List<tools.jackson.databind.JsonNode> allowedRates = rules.resolve(GST_RATES, rateDate).rows("items");
         List<InvoiceCalculator.LineResult> results = new ArrayList<>();
         List<Invoice.Line> lines = new ArrayList<>();
         for (int i = 0; i < r.lines().size(); i++) {
@@ -550,9 +550,15 @@ public class InvoiceService {
             if (qty.signum() <= 0) throw ApiException.field(p + ".quantity", "Quantity must be more than zero");
             BigDecimal price = com.taxpilot.accounting.Money.parse(lr.unitPrice(), p + ".unitPrice");
             BigDecimal rate = treatment.withoutTax() ? Money.ZERO : decimal(lr.gstRate(), p + ".gstRate", 2);
-            if (!treatment.withoutTax() && allowedRates.stream().noneMatch(a -> new BigDecimal(a).compareTo(rate) == 0)) {
+            if (!treatment.withoutTax() && allowedRates.stream().noneMatch(a -> new BigDecimal(a.path("rate").asString()).compareTo(rate) == 0)) {
                 throw ApiException.field(p + ".gstRate", "GST rate " + rate.stripTrailingZeros().toPlainString()
                         + "% is not valid on " + rateDate);
+            }
+            // Some rates belong to a few goods, given by the start of their HSN code
+            String hsn = blank(lr.hsnSac()) == null ? "" : lr.hsnSac().trim();
+            if (!treatment.withoutTax() && allowedRates.stream().filter(a -> new BigDecimal(a.path("rate").asString()).compareTo(rate) == 0)
+                    .allMatch(a -> !a.path("onlyFor").isEmpty() && a.path("onlyFor").valueStream().noneMatch(x -> hsn.startsWith(x.asString()) || hsn.length() >= 4 && x.asString().startsWith(hsn)))) {
+                throw ApiException.field(p + ".gstRate", "GST rate " + rate.stripTrailingZeros().toPlainString() + "% is only for certain goods on " + rateDate + ". Check the HSN code.");
             }
             if (reg == null && sales && rate.signum() > 0) {
                 throw ApiException.field(p + ".gstRate", "GST can only be charged from a GST registration");

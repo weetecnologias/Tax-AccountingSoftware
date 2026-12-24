@@ -20,6 +20,7 @@ const ClientDetailPage = page(() => import("@/pages/clients/ClientDetailPage"), 
 const ClientFormPage = page(() => import("@/pages/clients/ClientFormPage"), "ClientFormPage");
 const ClientsPage = page(() => import("@/pages/clients/ClientsPage"), "ClientsPage");
 const DashboardPage = page(() => import("@/pages/dashboard/DashboardPage"), "DashboardPage");
+const TeamPage = page(() => import("@/pages/assistant/TeamPage"), "TeamPage");
 const AssistantPage = page(() => import("@/pages/assistant/AssistantPage"), "AssistantPage");
 const DocumentsPage = page(() => import("@/pages/documents/DocumentsPage"), "DocumentsPage");
 const FirmsPage = page(() => import("@/pages/platform/FirmsPage"), "FirmsPage");
@@ -105,6 +106,7 @@ export function App() {
         <Route path="notices/:id" element={<RequirePermission permission="TAX_READ"><NoticePage /></RequirePermission>} />
         <Route path="tax-rules" element={<RequirePermission permission={RULES}><TaxRulesPage /></RequirePermission>} />
         <Route path="tax-rules/:id" element={<RequirePermission permission={RULES}><TaxRulePage /></RequirePermission>} />
+        <Route path="team" element={<RequirePermission permission="ACCOUNTING_READ"><RequirePermission permission="TAX_READ"><TeamPage /></RequirePermission></RequirePermission>} />
         <Route path="assistant" element={<RequirePermission permission="ACCOUNTING_READ"><AssistantPage /></RequirePermission>} />
         <Route path="firms" element={<RequirePermission permission="PLATFORM_FIRMS"><FirmsPage /></RequirePermission>} />
         <Route path="audit" element={<RequirePermission permission="AUDIT_READ"><AuditLogPage /></RequirePermission>} />
