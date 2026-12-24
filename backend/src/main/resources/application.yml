@@ -31,6 +31,8 @@ spring:
     default-property-inclusion: always
 
 server:
+  # "framework" only behind a trusted reverse proxy; otherwise callers could forge their address.
+  forward-headers-strategy: ${TAXPILOT_FORWARD_HEADERS:none}
   port: ${PORT:8080}
   error:
     include-stacktrace: never
@@ -64,7 +66,20 @@ taxpilot:
     lockout-duration: 15m
   crypto:
     encryption-key: ${TAXPILOT_ENCRYPTION_KEY:}
+    encryption-key-version: ${TAXPILOT_ENCRYPTION_KEY_VERSION:1}
+    encryption-old-keys: ${TAXPILOT_ENCRYPTION_OLD_KEYS:}
     hmac-key: ${TAXPILOT_HMAC_KEY:}
+  public-url: ${TAXPILOT_PUBLIC_URL:}
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+    from: ${SMTP_FROM:}
+    starttls: ${SMTP_STARTTLS:true}
+  ocr:
+    command: ${TAXPILOT_OCR_COMMAND:}
+    timeout: 60s
   storage:
     type: ${TAXPILOT_STORAGE_TYPE:local}
     local-path: ${TAXPILOT_STORAGE_PATH:./data/documents}

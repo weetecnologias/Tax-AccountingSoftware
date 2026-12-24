@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/common";
 import { Badge, Button, Card, CardHeader, Dialog, Field, Input, Select, Table, Td, Th } from "@/components/ui";
+import { Reveal } from "@/components/reveal";
 import { api } from "@/lib/api";
 import { applyServerErrors, nullIfBlank } from "@/lib/forms";
 import { humanize } from "@/lib/utils";
@@ -39,7 +40,7 @@ export function BankAccountsTab({ clientId, editable }: { clientId: string; edit
 
   return (
     <Card>
-      <CardHeader title="Bank accounts" description="Account numbers are encrypted and shown masked unless you have permission to view them."
+      <CardHeader title="Bank accounts" description="Account numbers are encrypted and shown masked. Showing one in full is recorded in the audit log."
         actions={editable && <Button size="sm" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> Add account</Button>} />
       {q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
         <>
@@ -50,7 +51,7 @@ export function BankAccountsTab({ clientId, editable }: { clientId: string; edit
                 <tr key={b.id}>
                   <Td><p className="font-medium">{b.bankName}</p>{b.branch && <p className="text-xs text-muted">{b.branch}</p>}</Td>
                   <Td>{b.accountHolder}</Td>
-                  <Td className="font-mono">{b.accountNumber}</Td>
+                  <Td><Reveal masked={b.accountNumber} path={`/clients/${clientId}/bank-accounts/${b.id}/reveal`} allowed={b.canReveal} what="account number" /></Td>
                   <Td className="font-mono">{b.ifsc}</Td>
                   <Td>{humanize(b.accountType)}</Td>
                   <Td>{b.active ? <Badge tone="success">Active</Badge> : <Badge>Inactive</Badge>}</Td>

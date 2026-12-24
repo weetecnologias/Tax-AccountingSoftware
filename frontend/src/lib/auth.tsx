@@ -6,7 +6,9 @@ import type { Me, TokenResponse } from "@/types/api";
 type AuthState = {
   user: Me | null;
   ready: boolean;
-  login: (email: string, password: string) => Promise<Me>;
+  login: (email: string, password: string, code?: string) => Promise<Me>;
+  setSession: (session: TokenResponse) => void;
+  setMe: (me: Me) => void;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
   can: (permission: string) => boolean;
@@ -36,8 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setReady(true));
   }, [endSession]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const res = await api.post<TokenResponse>("/auth/login", { email, password });
+  const login = useCallback(async (email: string, password: string, code?: string) => {
+    const res = await api.post<TokenResponse>("/auth/login", { email, password, code });
     setAccessToken(res.accessToken);
     setUser(res.user);
     return res.user;
@@ -57,6 +59,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(res.user);
   }, []);
 
+  const setSession = useCallback((s: TokenResponse) => { setAccessToken(s.accessToken); setUser(s.user); }, []);
+
   const value = useMemo<AuthState>(
     () => ({
       user,
@@ -64,9 +68,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       login,
       logout,
       changePassword,
+      setSession,
+      setMe: setUser,
       can: (p: string) => !!user?.permissions.includes(p),
     }),
-    [user, ready, login, logout, changePassword],
+    [user, ready, login, logout, changePassword, setSession],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

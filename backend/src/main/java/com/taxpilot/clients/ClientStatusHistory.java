@@ -12,7 +12,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "client_status_history")
-public class ClientStatusHistory {
+public class ClientStatusHistory extends com.taxpilot.common.InsertOnly {
 
     @Id
     private UUID id;

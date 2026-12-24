@@ -1,10 +1,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { Button, Field, Input } from "@/components/ui";
-import { ApiError } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 
 const schema = z.object({
@@ -18,6 +19,9 @@ export function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState<string | null>(null);
+  const [asksCode, setAsksCode] = useState(false);
+  const [code, setCode] = useState("");
+  const options = useQuery({ queryKey: ["auth-options"], queryFn: () => api.get<{ email: boolean }>("/auth/options") });
   const { register, handleSubmit, formState } = useForm<Values>({ resolver: zodResolver(schema) });
 
   if (user) return <Navigate to={user.mustChangePassword ? "/change-password" : "/"} replace />;
@@ -25,10 +29,15 @@ export function LoginPage() {
   const onSubmit = async (v: Values) => {
     setError(null);
     try {
-      const me = await login(v.email, v.password);
+      const me = await login(v.email, v.password, asksCode ? code : undefined);
       const from = (location.state as { from?: string } | null)?.from;
       navigate(me.mustChangePassword ? "/change-password" : (from ?? "/"), { replace: true });
     } catch (e) {
+      if (e instanceof ApiError && e.code === "MFA_REQUIRED") {
+        setAsksCode(true);
+        return;
+      }
+      setCode("");
       setError(e instanceof ApiError ? e.message : "Unable to sign in. Check your connection and try again.");
     }
   };
@@ -68,11 +77,14 @@ export function LoginPage() {
             <Input id="password" type="password" autoComplete="current-password" {...register("password")}
               aria-invalid={!!formState.errors.password} />
           </Field>
+          {asksCode && <Field label="Code from your authenticator app" htmlFor="code" hint="Lost your phone? Enter one of your recovery codes.">
+            <Input id="code" autoFocus autoComplete="one-time-code" maxLength={20} value={code} onChange={(e) => setCode(e.target.value)} className="font-mono" />
+          </Field>}
           <Button type="submit" className="w-full" size="lg" loading={formState.isSubmitting}>
             Sign in
           </Button>
           <p className="text-center text-xs text-muted">
-            Forgot your password? Ask an administrator to reset it.
+            {options.data?.email ? <Link to="/forgot-password" className="text-emerald underline">Forgot your password?</Link> : "Forgot your password? Ask an administrator to reset it."}
           </p>
         </form>
       </div>

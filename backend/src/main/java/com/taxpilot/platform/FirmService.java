@@ -164,6 +164,7 @@ public class FirmService {
                     .orElseThrow(() -> ApiException.field("email", "This firm has no administrator with that email"));
             admin.changePassword(encoder.encode(temporaryPassword), true);
             admin.setActive(true);
+            admin.clearMfa(); // the phone may be lost too; the firm can require it again
             users.save(admin);
             jdbc.update("update user_sessions set revoked_at = now() where revoked_at is null and user_id = ?", admin.getId());
             record(me, "FIRM_ADMIN_PASSWORD_RESET", id, Map.of("email", admin.getEmail()));

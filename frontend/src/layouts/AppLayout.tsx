@@ -1,5 +1,5 @@
-import { BookOpen, Building2, CalendarClock, FileText, KeyRound, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Scale, ScrollText, Settings, Sparkles, Users2, X } from "lucide-react";
-import { useState } from "react";
+import { BookOpen, Building2, CalendarClock, FileText, UserRound, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Scale, ScrollText, Settings, Sparkles, Users2, X } from "lucide-react";
+import { Suspense, useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { PageBoundary } from "@/components/page-boundary";
 import { NotificationBell } from "@/components/notification-bell";
@@ -63,10 +63,10 @@ export function AppLayout() {
           <p className="truncate text-xs text-white/60">{user?.roles.join(", ")}</p>
         </div>
         <NavLink
-          to="/change-password"
+          to="/account"
           className="flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm text-white/80 hover:bg-white/10 hover:text-white"
         >
-          <KeyRound className="h-4 w-4" aria-hidden /> Change password
+          <UserRound className="h-4 w-4" aria-hidden /> My account
         </NavLink>
         <button
           type="button"
@@ -107,7 +107,7 @@ export function AppLayout() {
         <NotificationBell className="ml-auto" />
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <PageBoundary><Outlet /></PageBoundary>
+        <PageBoundary><Suspense fallback={<p className="p-10 text-center text-sm text-muted" role="status">Loading…</p>}><Outlet /></Suspense></PageBoundary>
       </main>
     </div>
   );

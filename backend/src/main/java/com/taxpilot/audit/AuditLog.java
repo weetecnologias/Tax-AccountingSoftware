@@ -14,7 +14,7 @@ import jakarta.persistence.Table;
 @Entity
 @Immutable
 @Table(name = "audit_logs")
-public class AuditLog {
+public class AuditLog extends com.taxpilot.common.InsertOnly {
 
     @Id
     private UUID id;

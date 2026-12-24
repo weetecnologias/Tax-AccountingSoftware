@@ -40,8 +40,10 @@ public class SecurityConfig {
 
     private final TaxpilotProperties props;
     private final UserSessionRepository sessions;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    public SecurityConfig(TaxpilotProperties props, UserSessionRepository sessions) {
+    public SecurityConfig(TaxpilotProperties props, UserSessionRepository sessions, org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.props = props;
         this.sessions = sessions;
     }
@@ -54,7 +56,8 @@ public class SecurityConfig {
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/login", "/api/v1/auth/refresh",
-                                "/api/v1/auth/logout").permitAll()
+                                "/api/v1/auth/logout", "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/auth/options").permitAll()
                         .requestMatchers("/actuator/health", "/actuator/health/**").permitAll()
                         .requestMatchers("/api/v1/openapi/**", "/api/v1/openapi", "/swagger-ui/**",
                                 "/swagger-ui.html").permitAll()
@@ -64,7 +67,7 @@ public class SecurityConfig {
                         .jwt(j -> j.jwtAuthenticationConverter(jwtAuthenticationConverter()))
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-                .addFilterBefore(new RateLimitFilter(props.security().authRequestsPerMinute()),
+                .addFilterBefore(new RateLimitFilter(props.security().authRequestsPerMinute(), this::countHit),
                         BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(new PasswordChangeRequiredFilter(), BearerTokenAuthenticationFilter.class)
                 .addFilterAfter(new SessionValidationFilter(sessions), BearerTokenAuthenticationFilter.class)
@@ -74,6 +77,15 @@ public class SecurityConfig {
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER))
                         .frameOptions(f -> f.deny()));
         return http.build();
+    }
+
+    /** The caller's address is stored only as a hash. */
+    private int countHit(String key, long minute) {
+        Integer hits = jdbc.queryForObject("""
+                insert into rate_limits (key, minute, hits) values (?,?,1)
+                on conflict (key, minute) do update set hits = rate_limits.hits + 1 returning hits""", Integer.class,
+                com.taxpilot.common.crypto.BlindIndex.sha256Hex(key), minute);
+        return hits == null ? 0 : hits;
     }
 
     @Bean

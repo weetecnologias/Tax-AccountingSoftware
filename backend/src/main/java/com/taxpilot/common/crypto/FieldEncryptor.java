@@ -22,15 +22,38 @@ import com.taxpilot.config.TaxpilotProperties;
 @Component
 public class FieldEncryptor {
 
-    private static final byte KEY_VERSION = 1;
     private static final int IV_LENGTH = 12;
     private static final int TAG_BITS = 128;
 
-    private final SecretKey key;
+    private final java.util.Map<Integer, SecretKey> keys = new java.util.TreeMap<>();
+    private final int current;
     private final SecureRandom random = new SecureRandom();
 
     public FieldEncryptor(TaxpilotProperties props) {
-        this.key = new SecretKeySpec(decodeKey(props.crypto().encryptionKey(), "encryption"), "AES");
+        this.current = props.crypto().encryptionKeyVersion() == null ? 1 : props.crypto().encryptionKeyVersion();
+        if (current < 1 || current > 127) throw new IllegalStateException("The encryption key version must be between 1 and 127");
+        String old = props.crypto().encryptionOldKeys();
+        if (old != null) for (String entry : old.split(",")) {
+            if (entry.isBlank()) continue;
+            int colon = entry.indexOf(':');
+            if (colon < 1) throw new IllegalStateException("Old encryption keys are written as version:key, separated by commas");
+            keys.put(Integer.parseInt(entry.substring(0, colon).trim()), new SecretKeySpec(decodeKey(entry.substring(colon + 1), "old encryption"), "AES"));
+        }
+        if (keys.put(current, new SecretKeySpec(decodeKey(props.crypto().encryptionKey(), "encryption"), "AES")) != null) {
+            throw new IllegalStateException("The current encryption key version is also listed as an old key");
+        }
+    }
+
+    public int currentVersion() {
+        return current;
+    }
+
+    public java.util.List<Integer> versions() {
+        return java.util.List.copyOf(keys.keySet());
+    }
+
+    public boolean isCurrent(byte[] payload) {
+        return payload[0] == current;
     }
 
     public byte[] encrypt(byte[] plaintext) {
@@ -38,21 +61,21 @@ public class FieldEncryptor {
             byte[] iv = new byte[IV_LENGTH];
             random.nextBytes(iv);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, iv));
+            cipher.init(Cipher.ENCRYPT_MODE, keys.get(current), new GCMParameterSpec(TAG_BITS, iv));
             byte[] ct = cipher.doFinal(plaintext);
-            return ByteBuffer.allocate(1 + IV_LENGTH + ct.length).put(KEY_VERSION).put(iv).put(ct).array();
+            return ByteBuffer.allocate(1 + IV_LENGTH + ct.length).put((byte) current).put(iv).put(ct).array();
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Encryption failed", e);
         }
     }
 
     public byte[] decrypt(byte[] payload) {
-        if (payload == null || payload.length < 1 + IV_LENGTH + 16 || payload[0] != KEY_VERSION) {
+        if (payload == null || payload.length < 1 + IV_LENGTH + 16 || !keys.containsKey((int) payload[0])) {
             throw new IllegalStateException("Unrecognised ciphertext");
         }
         try {
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, payload, 1, IV_LENGTH));
+            cipher.init(Cipher.DECRYPT_MODE, keys.get((int) payload[0]), new GCMParameterSpec(TAG_BITS, payload, 1, IV_LENGTH));
             return cipher.doFinal(payload, 1 + IV_LENGTH, payload.length - 1 - IV_LENGTH);
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException("Decryption failed", e);

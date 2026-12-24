@@ -16,16 +16,25 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Fixed-window per-IP limit on unauthenticated auth endpoints.
- * In-process only; a Redis-backed limiter replaces it when the app runs on more than one node (backlog).
+ * Counted in PostgreSQL so that several servers share one limit; counted in memory when the database is not reachable.
  */
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private static final Set<String> LIMITED = Set.of("/api/v1/auth/login", "/api/v1/auth/refresh");
+    private static final Set<String> LIMITED = Set.of("/api/v1/auth/login", "/api/v1/auth/refresh",
+            "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password");
 
     private final int limitPerMinute;
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
 
-    public RateLimitFilter(int limitPerMinute) {
+    /** Adds one hit for the key in the given minute and returns the total. */
+    public interface SharedCounter {
+        int hit(String key, long minute);
+    }
+
+    private final SharedCounter shared;
+
+    public RateLimitFilter(int limitPerMinute, SharedCounter shared) {
+        this.shared = shared;
         this.limitPerMinute = limitPerMinute;
     }
 
@@ -41,9 +50,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         long minute = System.currentTimeMillis() / 60_000;
         String key = request.getRemoteAddr() + "|" + request.getRequestURI();
-        Window w = windows.compute(key, (k, existing) ->
-                existing == null || existing.minute() != minute ? new Window(minute, new AtomicInteger()) : existing);
-        if (w.count().incrementAndGet() > limitPerMinute) {
+        if (count(key, minute) > limitPerMinute) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", "60");
             response.setContentType("application/problem+json");
@@ -51,9 +58,20 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     + "\"detail\":\"Too many attempts. Wait a minute and try again.\"}");
             return;
         }
+        chain.doFilter(request, response);
+    }
+
+    private int count(String key, long minute) {
+        try {
+            return shared.hit(key, minute);
+        } catch (RuntimeException e) {
+            logger.warn("Shared rate limit unavailable, counting on this server only", e);
+        }
+        Window w = windows.compute(key, (k, existing) ->
+                existing == null || existing.minute() != minute ? new Window(minute, new AtomicInteger()) : existing);
         if (windows.size() > 10_000) {
             windows.entrySet().removeIf(e -> e.getValue().minute() != minute);
         }
-        chain.doFilter(request, response);
+        return w.count().incrementAndGet();
     }
 }

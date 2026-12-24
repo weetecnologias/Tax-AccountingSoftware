@@ -56,6 +56,25 @@ public class User extends BaseEntity {
     @Column(name = "password_changed_at")
     private Instant passwordChangedAt;
 
+    @Column(name = "mfa_secret_encrypted")
+    private byte[] mfaSecret;
+
+    @Column(name = "mfa_pending_encrypted")
+    private byte[] mfaPending;
+
+    @Column(name = "mfa_enabled_at")
+    private Instant mfaEnabledAt;
+
+    @Column(name = "mfa_last_step")
+    private Long mfaLastStep;
+
+    /** SHA-256 of each unused recovery code, one per line. The codes are random, so a plain hash is enough. */
+    @Column(name = "mfa_recovery_hashes")
+    private String mfaRecoveryHashes;
+
+    @Column(name = "email_alerts", nullable = false)
+    private boolean emailAlerts;
+
     @Version
     private long version;
 
@@ -123,6 +142,43 @@ public class User extends BaseEntity {
         this.passwordChangedAt = Instant.now();
         this.failedLoginCount = 0;
         this.lockedUntil = null;
+    }
+
+    public boolean isMfaEnabled() { return mfaEnabledAt != null; }
+    public byte[] getMfaSecret() { return mfaSecret; }
+    public byte[] getMfaPending() { return mfaPending; }
+    public Long getMfaLastStep() { return mfaLastStep; }
+    public void setMfaLastStep(Long step) { this.mfaLastStep = step; }
+    public void setMfaPending(byte[] sealed) { this.mfaPending = sealed; }
+    public boolean isEmailAlerts() { return emailAlerts; }
+    public void setEmailAlerts(boolean on) { this.emailAlerts = on; }
+
+    public void enableMfa(long step, String recoveryHashes) {
+        mfaSecret = mfaPending;
+        mfaPending = null;
+        mfaEnabledAt = Instant.now();
+        mfaLastStep = step;
+        mfaRecoveryHashes = recoveryHashes;
+    }
+
+    public void clearMfa() {
+        mfaSecret = null;
+        mfaPending = null;
+        mfaEnabledAt = null;
+        mfaLastStep = null;
+        mfaRecoveryHashes = null;
+    }
+
+    public boolean useRecoveryCode(String hash) {
+        if (mfaRecoveryHashes == null) return false;
+        java.util.List<String> left = new java.util.ArrayList<>(mfaRecoveryHashes.lines().toList());
+        if (!left.remove(hash)) return false;
+        mfaRecoveryHashes = String.join("\n", left);
+        return true;
+    }
+
+    public int recoveryCodesLeft() {
+        return mfaRecoveryHashes == null ? 0 : (int) mfaRecoveryHashes.lines().count();
     }
 
     public UUID getOrganisationId() { return organisationId; }

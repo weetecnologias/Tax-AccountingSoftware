@@ -77,6 +77,14 @@ public class UserController {
         service.resetPassword(id, request.temporaryPassword());
     }
 
+    /** For a colleague who lost the phone and the recovery codes. */
+    @PostMapping("/users/{id}/reset-mfa")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PreAuthorize("hasAuthority('USER_WRITE')")
+    public void resetMfa(@PathVariable UUID id) {
+        service.resetMfa(id);
+    }
+
     /** Lightweight list for assignment pickers; any client editor may need it. */
     @GetMapping("/users/assignable")
     @PreAuthorize("hasAnyAuthority('CLIENT_WRITE', 'USER_READ')")

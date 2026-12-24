@@ -97,6 +97,21 @@ public class ClientController {
         return clients.update(id, request);
     }
 
+    public record Revealed(String value) {
+    }
+
+    @PostMapping("/{id}/reveal-pan")
+    @PreAuthorize("hasAuthority('CLIENT_READ') and hasAuthority('CLIENT_PII_READ')")
+    public Revealed revealPan(@PathVariable UUID id) {
+        return new Revealed(clients.revealPan(id));
+    }
+
+    @PostMapping("/{id}/bank-accounts/{accountId}/reveal")
+    @PreAuthorize("hasAuthority('CLIENT_READ') and hasAuthority('CLIENT_PII_READ')")
+    public Revealed revealBankAccount(@PathVariable UUID id, @PathVariable UUID accountId) {
+        return new Revealed(records.revealBankAccount(id, accountId));
+    }
+
     @PostMapping("/{id}/status")
     @PreAuthorize("hasAuthority('CLIENT_WRITE')")
     public ClientDetail changeStatus(@PathVariable UUID id, @Valid @RequestBody StatusChangeRequest request) {

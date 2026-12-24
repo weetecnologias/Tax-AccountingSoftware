@@ -24,7 +24,8 @@ public final class ClientDtos {
             @NotBlank @Size(max = 200) String displayName,
             @NotBlank @Size(max = 200) String legalName,
             @NotNull EntityType entityType,
-            @NotBlank String pan,
+            /** Blank on an edit keeps the present PAN. */
+            String pan,
             String tan,
             LocalDate dateOfIncorporation,
             @Email @Size(max = 254) String email,
@@ -47,7 +48,7 @@ public final class ClientDtos {
     }
 
     public record ClientDetail(UUID id, String clientCode, String displayName, String legalName,
-                               EntityType entityType, String pan, boolean panRevealed, String tan,
+                               EntityType entityType, String panMasked, boolean canRevealPan, String tan,
                                LocalDate dateOfIncorporation, String email, String phone, int fyStartMonth,
                                Client.AccountingMethod accountingMethod, ClientStatus status, UserRef accountant,
                                UserRef reviewer, String notes, String closureReason, Instant closedAt,
@@ -122,6 +123,6 @@ public final class ClientDtos {
     }
 
     public record BankAccountDto(UUID id, String bankName, String branch, String accountHolder, String accountNumber,
-                                 boolean accountNumberRevealed, String ifsc, String accountType, boolean active) {
+                                 boolean canReveal, String ifsc, String accountType, boolean active) {
     }
 }

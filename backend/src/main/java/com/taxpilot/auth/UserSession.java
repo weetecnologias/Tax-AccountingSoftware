@@ -10,7 +10,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "user_sessions")
-public class UserSession {
+public class UserSession extends com.taxpilot.common.InsertOnly {
 
     @Id
     private UUID id;

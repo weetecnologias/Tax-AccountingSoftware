@@ -11,7 +11,9 @@ class RateLimitFilterTest {
 
     @Test
     void blocksAfterLimitPerIpAndEndpoint() throws Exception {
-        RateLimitFilter filter = new RateLimitFilter(3);
+        RateLimitFilter filter = new RateLimitFilter(3, (key, minute) -> {
+            throw new IllegalStateException("database down"); // falls back to counting in memory
+        });
         for (int i = 0; i < 3; i++) {
             assertThat(call(filter, "10.0.0.1", "/api/v1/auth/login").getStatus()).isEqualTo(200);
         }

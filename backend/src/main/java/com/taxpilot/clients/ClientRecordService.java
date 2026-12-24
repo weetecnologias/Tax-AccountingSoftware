@@ -200,6 +200,14 @@ public class ClientRecordService {
         return toDto(account, canReveal());
     }
 
+    /** Shows the full account number to one person, once, and records that it was shown. */
+    @Transactional
+    public String revealBankAccount(UUID clientId, UUID accountId) {
+        ClientRecords.BankAccount b = owned(banks.findById(accountId).orElse(null), clientId, "Bank account");
+        audit.record("BANK_ACCOUNT_VIEWED", "BANK_ACCOUNT", accountId, clientId, Map.of("accountLast4", b.getAccountNumberLast4()));
+        return encryptor.decryptString(b.getAccountNumberEncrypted());
+    }
+
     // ---- mapping ----
 
     private static AddressDto toDto(ClientRecords.Address a) {
@@ -214,8 +222,7 @@ public class ClientRecordService {
     }
 
     private BankAccountDto toDto(ClientRecords.BankAccount b, boolean reveal) {
-        String number = reveal ? encryptor.decryptString(b.getAccountNumberEncrypted())
-                : IndianIds.mask(b.getAccountNumberLast4(), 12);
+        String number = IndianIds.mask(b.getAccountNumberLast4(), 12);
         return new BankAccountDto(b.getId(), b.getBankName(), b.getBranch(), b.getAccountHolder(), number, reveal,
                 b.getIfsc(), b.getAccountType(), b.isActive());
     }

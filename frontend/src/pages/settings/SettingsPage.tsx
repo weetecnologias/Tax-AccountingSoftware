@@ -1,6 +1,6 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, Pencil, Plus } from "lucide-react";
+import { KeyRound, Pencil, Plus, ShieldOff } from "lucide-react";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { Link, useSearchParams } from "react-router-dom";
@@ -16,6 +16,7 @@ import type { Page, Permission, Role, User } from "@/types/api";
 import { passwordSchema } from "@/validation/ids";
 import { OrganisationTab } from "./OrganisationTab";
 import { ConnectionsTab } from "./ConnectionsTab";
+import { JobsTab } from "./JobsTab";
 
 export function SettingsPage() {
   const { can } = useAuth();
@@ -24,17 +25,19 @@ export function SettingsPage() {
   return (
     <div>
       <PageHeader title="Settings" description="Users, roles, organisation letterhead and approval policy"
-        actions={<Link to="/change-password"><Button variant="secondary"><KeyRound className="h-4 w-4" /> Change my password</Button></Link>} />
+        actions={<Link to="/account"><Button variant="secondary"><KeyRound className="h-4 w-4" /> My account</Button></Link>} />
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })}>
         <TabsList>
           <TabsTrigger value="users">Users</TabsTrigger>
           {can("ROLE_READ") && <TabsTrigger value="roles">Roles &amp; permissions</TabsTrigger>}
           <TabsTrigger value="organisation">Organisation</TabsTrigger>
           {can("SETTINGS_WRITE") && <TabsTrigger value="connections">Connections</TabsTrigger>}
+          {can("SETTINGS_WRITE") && <TabsTrigger value="jobs">Background work</TabsTrigger>}
         </TabsList>
         <TabsContent value="users" className="mt-5"><UsersTab /></TabsContent>
         <TabsContent value="organisation" className="mt-5"><OrganisationTab /></TabsContent>
         {can("SETTINGS_WRITE") && <TabsContent value="connections" className="mt-5"><ConnectionsTab /></TabsContent>}
+        {can("SETTINGS_WRITE") && <TabsContent value="jobs" className="mt-5"><JobsTab /></TabsContent>}
         {can("ROLE_READ") && <TabsContent value="roles" className="mt-5"><RolesTab /></TabsContent>}
       </Tabs>
     </div>
@@ -48,6 +51,8 @@ function UsersTab() {
   const [page, setPage] = useState(0);
   const [editing, setEditing] = useState<User | "new" | null>(null);
   const [resetting, setResetting] = useState<User | null>(null);
+  const [clearing, setClearing] = useState<User | null>(null);
+  const queryClient = useQueryClient();
   const users = useQuery({ queryKey: ["users", page], queryFn: () => api.get<Page<User>>(`/users${qs({ page, size: 20 })}`),
     placeholderData: keepPreviousData });
   const roles = useQuery({ queryKey: ["roles"], queryFn: () => api.get<Role[]>("/roles"), enabled: can("ROLE_READ") });
@@ -69,12 +74,14 @@ function UsersTab() {
                     {u.active ? <Badge tone="success">Active</Badge> : <Badge tone="danger">Inactive</Badge>}
                     {u.locked && <Badge tone="warning">Locked</Badge>}
                     {u.mustChangePassword && <Badge>Temporary password</Badge>}
+                    {u.mfaEnabled && <Badge tone="info">Two-step</Badge>}
                   </Td>
                   <Td className="text-muted">{formatDateTime(u.lastLoginAt)}</Td>
                   <Td className="text-right whitespace-nowrap">
                     {can("USER_WRITE") && <>
                       <Button variant="ghost" size="icon" aria-label={`Edit ${u.fullName}`} onClick={() => setEditing(u)}><Pencil className="h-4 w-4" /></Button>
                       <Button variant="ghost" size="icon" aria-label={`Reset password for ${u.fullName}`} title="Reset password" onClick={() => setResetting(u)}><KeyRound className="h-4 w-4" /></Button>
+                      {u.mfaEnabled && u.id !== me?.id && <Button variant="ghost" size="icon" aria-label={`Remove two-step sign-in for ${u.fullName}`} title="Lost phone: remove two-step sign-in" onClick={() => setClearing(u)}><ShieldOff className="h-4 w-4" /></Button>}
                     </>}
                   </Td>
                 </tr>
@@ -85,6 +92,9 @@ function UsersTab() {
         </>
       )}
       {editing && roles.data && <UserDialog existing={editing === "new" ? null : editing} roles={roles.data} onClose={() => setEditing(null)} />}
+      <ConfirmDialog open={!!clearing} onOpenChange={(o) => !o && setClearing(null)} title="Remove two-step sign-in" tone="danger" confirmLabel="Remove"
+        description={`${clearing?.fullName} will sign in with the password alone until it is set up again. Do this only after checking that the request really comes from them.`}
+        onConfirm={async () => { await api.post(`/users/${clearing!.id}/reset-mfa`); await queryClient.invalidateQueries({ queryKey: ["users"] }); toast.success("Two-step sign-in removed"); }} />
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
     </Card>
   );

@@ -24,6 +24,8 @@ public class TokenService {
     public static final String CLAIM_SESSION = "sid";
     public static final String CLAIM_PASSWORD_CHANGE = "pwd_change";
 
+    public static final String CLAIM_MFA_SETUP = "mfa_setup";
+
     private final JwtEncoder encoder;
     private final TaxpilotProperties props;
 
@@ -32,7 +34,7 @@ public class TokenService {
         this.props = props;
     }
 
-    public IssuedToken issueAccessToken(User user, UUID sessionId) {
+    public IssuedToken issueAccessToken(User user, UUID sessionId, boolean mfaSetupRequired) {
         Instant now = Instant.now();
         Instant expiresAt = now.plus(props.security().accessTokenTtl());
         JwtClaimsSet claims = JwtClaimsSet.builder()
@@ -46,6 +48,7 @@ public class TokenService {
                 .claim(CLAIM_FIRM, user.getOrganisationId().toString())
                 .claim(CLAIM_SESSION, sessionId.toString())
                 .claim(CLAIM_PASSWORD_CHANGE, user.isMustChangePassword())
+                .claim(CLAIM_MFA_SETUP, mfaSetupRequired)
                 .claim(CLAIM_PERMISSIONS, user.permissionCodes().stream().toList())
                 .build();
         String token = encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims))

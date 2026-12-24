@@ -41,6 +41,7 @@ export function OrganisationTab() {
   const editable = can("SETTINGS_WRITE");
   const q = useQuery({ queryKey: ["settings", "organisation"], queryFn: () => api.get<OrganisationSettings>("/settings/organisation") });
   const [selfApproval, setSelfApproval] = useState(false);
+  const [mfaPolicy, setMfaPolicy] = useState<OrganisationSettings["mfaPolicy"]>("OPTIONAL");
   const [confirmPolicy, setConfirmPolicy] = useState<Parsed | null>(null);
   const form = useForm<Values, unknown, Parsed>({ resolver: zodResolver(schema) });
   const { register, handleSubmit, reset, formState, setError } = form;
@@ -50,6 +51,7 @@ export function OrganisationTab() {
     const s = q.data;
     if (!s) return;
     setSelfApproval(s.allowSelfApproval);
+    setMfaPolicy(s.mfaPolicy);
     reset({
       displayName: s.displayName, legalName: s.legalName ?? "", tagline: s.tagline ?? "", addressLine1: s.addressLine1 ?? "",
       addressLine2: s.addressLine2 ?? "", city: s.city ?? "", stateCode: s.stateCode ?? "", pincode: s.pincode ?? "",
@@ -64,7 +66,7 @@ export function OrganisationTab() {
       addressLine1: nullIfBlank(v.addressLine1), addressLine2: nullIfBlank(v.addressLine2), city: nullIfBlank(v.city),
       stateCode: nullIfBlank(v.stateCode), pincode: nullIfBlank(v.pincode), gstin: nullIfBlank(v.gstin as string),
       pan: nullIfBlank(v.pan as string), email: nullIfBlank(v.email), phone: nullIfBlank(v.phone),
-      website: nullIfBlank(v.website), reportFooter: nullIfBlank(v.reportFooter), allowSelfApproval: selfApproval,
+      website: nullIfBlank(v.website), reportFooter: nullIfBlank(v.reportFooter), allowSelfApproval: selfApproval, mfaPolicy,
       version: q.data!.version,
     }),
     onSuccess: (s) => { queryClient.setQueryData(["settings", "organisation"], s); queryClient.invalidateQueries({ queryKey: ["accounting"] }); toast.success("Settings saved"); },
@@ -101,6 +103,12 @@ export function OrganisationTab() {
             </span>
           </label>
         </div>
+      </Card>
+
+      <Card>
+        <CardHeader title="Two-step sign-in" description="A code from the person's phone as well as the password. People covered by the rule must set it up at their next sign-in." />
+        <div className="p-5"><Field label="Who must use it" htmlFor="o-mfa"><Select id="o-mfa" className="max-w-md" disabled={!editable} value={mfaPolicy} onChange={(x) => setMfaPolicy(x.target.value as typeof mfaPolicy)}>
+          <option value="OPTIONAL">Nobody must; each person may turn it on</option><option value="PRIVILEGED">Administrators and everyone who approves work</option><option value="ALL">All staff</option></Select></Field></div>
       </Card>
 
       <Card>

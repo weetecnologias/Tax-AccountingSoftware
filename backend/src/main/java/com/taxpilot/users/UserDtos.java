@@ -18,10 +18,10 @@ public final class UserDtos {
     }
 
     public record UserDto(UUID id, String email, String fullName, boolean active, boolean mustChangePassword,
-                          boolean locked, Instant lastLoginAt, Set<String> roles, Instant createdAt, long version) {
+                          boolean locked, Instant lastLoginAt, Set<String> roles, Instant createdAt, boolean mfaEnabled, long version) {
         public static UserDto of(User u) {
             return new UserDto(u.getId(), u.getEmail(), u.getFullName(), u.isActive(), u.isMustChangePassword(),
-                    u.isLocked(Instant.now()), u.getLastLoginAt(), u.roleCodes(), u.getCreatedAt(), u.getVersion());
+                    u.isLocked(Instant.now()), u.getLastLoginAt(), u.roleCodes(), u.getCreatedAt(), u.isMfaEnabled(), u.getVersion());
         }
     }
 

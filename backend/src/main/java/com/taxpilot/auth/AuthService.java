@@ -44,10 +44,12 @@ public class AuthService {
     private final SecureRandom random = new SecureRandom();
     private final String dummyHash;
     private final JdbcTemplate jdbc;
+    private final AccountService account;
 
     public AuthService(UserRepository users, UserSessionRepository sessions, LoginHistoryRepository loginHistory,
                        PasswordEncoder passwordEncoder, TokenService tokens, AuditService audit,
-                       TaxpilotProperties props, JdbcTemplate jdbc) {
+                       TaxpilotProperties props, JdbcTemplate jdbc, AccountService account) {
+        this.account = account;
         this.jdbc = jdbc;
         this.users = users;
         this.sessions = sessions;
@@ -70,8 +72,10 @@ public class AuthService {
         }
     }
 
+    static final String MFA_REQUIRED = "Enter the code from your authenticator app";
+
     @Transactional
-    public AuthResult login(String rawEmail, String password) {
+    public AuthResult login(String rawEmail, String password, String code) {
         String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase();
         Instant now = Instant.now();
         Optional<User> found = users.findByEmailIgnoreCase(email);
@@ -104,6 +108,14 @@ public class AuthService {
                         Map.of("lockedUntil", user.getLockedUntil().toString()));
             }
             return AuthResult.failed(INVALID_CREDENTIALS);
+        }
+        if (user.isMfaEnabled()) {
+            if (code == null || code.isBlank()) return AuthResult.failed(MFA_REQUIRED);
+            if (!account.accept(user, code)) {
+                user.registerFailedLogin(props.security().maxFailedLogins(), now.plus(props.security().lockoutDuration()));
+                recordAttempt(user.getId(), email, false, "BAD_MFA_CODE");
+                return AuthResult.failed("That code is not right, or was already used");
+            }
         }
         user.registerSuccessfulLogin(now);
         recordAttempt(user.getId(), email, true, null);
@@ -170,7 +182,22 @@ public class AuthService {
             sessions.revokeOthersForUser(user.getId(), me.sessionId(), Instant.now());
         }
         audit.record("PASSWORD_CHANGED", "USER", user.getId(), null, null);
-        return tokens.issueAccessToken(user, me.sessionId());
+        return token(user, me.sessionId());
+    }
+
+    private TokenService.IssuedToken token(User user, UUID sessionId) {
+        return tokens.issueAccessToken(user, sessionId, mfaSetupRequired(user));
+    }
+
+    @Transactional(readOnly = true)
+    public boolean mfaSetupRequired(User user) {
+        return !user.isMfaEnabled() && account.required(user);
+    }
+
+    /** A token that reflects the account as it is now, for the same session. */
+    @Transactional(readOnly = true)
+    public TokenService.IssuedToken renew() {
+        return token(me(), CurrentUser.require().sessionId());
     }
 
     @Transactional(readOnly = true)
@@ -196,7 +223,7 @@ public class AuthService {
                 Instant.now().plus(props.security().refreshTokenTtl()), RequestContext.clientIp(),
                 RequestContext.userAgent());
         sessions.save(session);
-        return new AuthResult(user, tokens.issueAccessToken(user, session.getId()), refreshToken, null);
+        return new AuthResult(user, token(user, session.getId()), refreshToken, null);
     }
 
     private void recordAttempt(UUID userId, String email, boolean success, String reason) {

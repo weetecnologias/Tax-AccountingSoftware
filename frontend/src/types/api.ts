@@ -10,6 +10,9 @@ export type Me = {
   firmId: string;
   firmName: string;
   platformFirm: boolean;
+  mfaEnabled: boolean;
+  mfaSetupRequired: boolean;
+  emailAlerts: boolean;
 };
 
 export type TokenResponse = { accessToken: string; expiresIn: number; user: Me };
@@ -26,6 +29,7 @@ export type User = {
   lastLoginAt: string | null;
   roles: string[];
   createdAt: string;
+  mfaEnabled: boolean;
   version: number;
 };
 
@@ -71,8 +75,8 @@ export type ClientDetail = {
   displayName: string;
   legalName: string;
   entityType: string;
-  pan: string;
-  panRevealed: boolean;
+  panMasked: string;
+  canRevealPan: boolean;
   tan: string | null;
   dateOfIncorporation: string | null;
   email: string | null;
@@ -141,7 +145,7 @@ export type BankAccount = {
   branch: string | null;
   accountHolder: string;
   accountNumber: string;
-  accountNumberRevealed: boolean;
+  canReveal: boolean;
   ifsc: string;
   accountType: string;
   active: boolean;

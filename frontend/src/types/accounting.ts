@@ -151,6 +151,7 @@ export type OrganisationSettings = {
   website: string | null;
   reportFooter: string | null;
   allowSelfApproval: boolean;
+  mfaPolicy: "OPTIONAL" | "PRIVILEGED" | "ALL";
   updatedAt: string;
   version: number;
 };

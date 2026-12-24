@@ -55,10 +55,13 @@ class ClientIT extends ApiTestSupport {
         TestUser viewer = createUser("VIEWER");
         String pan = randomPan('F');
         String id = createClient(acc.token(), pan, "LLP");
-        assertThat(getJson("/api/v1/clients/" + id, acc.token()).get("pan").asString()).isEqualTo(pan);
+        JsonNode seen = getJson("/api/v1/clients/" + id, acc.token());
+        assertThat(seen.get("panMasked").asString()).isEqualTo("******" + pan.substring(6));
+        assertThat(seen.get("canRevealPan").asBoolean()).isTrue();
+        assertThat(read(mvc.perform(authed(post("/api/v1/clients/" + id + "/reveal-pan"), acc.token())).andExpect(status().isOk()).andReturn()).get("value").asString()).isEqualTo(pan);
         JsonNode masked = getJson("/api/v1/clients/" + id, viewer.token());
-        assertThat(masked.get("pan").asString()).isEqualTo("******" + pan.substring(6));
-        assertThat(masked.get("panRevealed").asBoolean()).isFalse();
+        assertThat(masked.get("panMasked").asString()).isEqualTo("******" + pan.substring(6));
+        assertThat(masked.get("canRevealPan").asBoolean()).isFalse();
         // Search by exact PAN works through the blind index.
         JsonNode found = getJson("/api/v1/clients?q=" + pan, viewer.token());
         assertThat(found.get("totalItems").asLong()).isEqualTo(1);
@@ -82,7 +85,7 @@ class ClientIT extends ApiTestSupport {
 
         // Assign accountant + reviewer; reviewer must be able to approve and differ from accountant.
         JsonNode client = getJson("/api/v1/clients/" + id, accountant.token());
-        Map<String, Object> update = new HashMap<>(clientBody(client.get("pan").asString(), "PRIVATE_LIMITED"));
+        Map<String, Object> update = new HashMap<>(clientBody("", "PRIVATE_LIMITED"));
         update.put("accountantId", accountant.id());
         update.put("reviewerId", accountant.id());
         update.put("version", client.get("version").asLong());
@@ -157,14 +160,19 @@ class ClientIT extends ApiTestSupport {
     }
 
     @Test
-    void bankAccountNumbersAreMaskedWithoutPiiPermission() throws Exception {
+    void bankAccountNumbersShowOnlyWhenAskedForAndAreRecorded() throws Exception {
         TestUser acc = createUser("ACCOUNTANT");
         TestUser viewer = createUser("VIEWER");
         String id = createClient(acc.token(), randomPan('C'), "PRIVATE_LIMITED");
-        mvc.perform(authed(post("/api/v1/clients/" + id + "/bank-accounts"), acc.token()).content(body(Map.of(
+        String account = read(mvc.perform(authed(post("/api/v1/clients/" + id + "/bank-accounts"), acc.token()).content(body(Map.of(
                         "bankName", "HDFC Bank", "accountHolder", "Acme", "accountNumber", "50100123456789",
                         "ifsc", "HDFC0001234", "accountType", "CURRENT"))))
-                .andExpect(status().isCreated()).andExpect(jsonPath("$.accountNumber").value("50100123456789"));
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.accountNumber").value("********6789")).andReturn()).get("id").asString();
+        String reveal = "/api/v1/clients/" + id + "/bank-accounts/" + account + "/reveal";
+        String shown = mvc.perform(authed(post(reveal), acc.token())).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertThat(shown).contains("50100123456789");
+        mvc.perform(authed(post(reveal), viewer.token())).andExpect(status().isForbidden());
+        assertThat(getJson("/api/v1/audit-logs?action=BANK_ACCOUNT_VIEWED", admin()).get("totalItems").asLong()).isGreaterThan(0);
         JsonNode list = getJson("/api/v1/clients/" + id + "/bank-accounts", viewer.token());
         assertThat(list.get(0).get("accountNumber").asString()).isEqualTo("********6789");
     }

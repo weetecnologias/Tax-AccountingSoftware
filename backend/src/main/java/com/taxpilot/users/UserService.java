@@ -155,6 +155,15 @@ public class UserService {
     }
 
     @Transactional
+    public void resetMfa(UUID id) {
+        if (CurrentUser.require().id().equals(id)) throw ApiException.badRequest("SELF_MFA_RESET", "Turn off your own two-step sign-in under My account");
+        User user = find(id);
+        user.clearMfa();
+        sessions.revokeAllForUser(id, Instant.now());
+        audit.record("USER_MFA_RESET", "USER", id, null, null);
+    }
+
+    @Transactional
     public void resetPassword(UUID id, String temporaryPassword) {
         User user = find(id);
         PasswordPolicy.check("temporaryPassword", temporaryPassword);

@@ -1,31 +1,41 @@
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { EmptyState } from "@/components/common";
 import { AppLayout } from "@/layouts/AppLayout";
 import { useAuth } from "@/lib/auth";
-import { AccountingPage } from "@/pages/accounting/AccountingPage";
-import { BankStatementPage } from "@/pages/accounting/BankStatementPage";
-import { InvoicePage } from "@/pages/accounting/InvoicePage";
-import { JournalPage } from "@/pages/accounting/JournalPage";
-import { AuditLogPage } from "@/pages/audit/AuditLogPage";
-import { ChangePasswordPage } from "@/pages/auth/ChangePasswordPage";
 import { LoginPage } from "@/pages/auth/LoginPage";
-import { ClientDetailPage } from "@/pages/clients/ClientDetailPage";
-import { ClientFormPage } from "@/pages/clients/ClientFormPage";
-import { ClientsPage } from "@/pages/clients/ClientsPage";
-import { DashboardPage } from "@/pages/dashboard/DashboardPage";
 import { PageBoundary } from "@/components/page-boundary";
-import { AssistantPage } from "@/pages/assistant/AssistantPage";
-import { DocumentsPage } from "@/pages/documents/DocumentsPage";
-import { FirmsPage } from "@/pages/platform/FirmsPage";
-import { PortalPage } from "@/pages/portal/PortalPage";
-import { TaxRulePage } from "@/pages/rules/TaxRulePage";
-import { TaxRulesPage } from "@/pages/rules/TaxRulesPage";
-import { SettingsPage } from "@/pages/settings/SettingsPage";
-import { NoticePage } from "@/pages/tax/NoticePage";
-import { ReturnPage } from "@/pages/tax/ReturnPage";
-import { TaxPage } from "@/pages/tax/TaxPage";
-import { CompliancePage } from "@/pages/work/CompliancePage";
+
+/** Each page is downloaded when it is first opened. */
+function page<K extends string>(load: () => Promise<{ [P in K]: ComponentType }>, name: K) {
+  return lazy(async () => ({ default: (await load())[name] as ComponentType }));
+}
+const AccountingPage = page(() => import("@/pages/accounting/AccountingPage"), "AccountingPage");
+const BankStatementPage = page(() => import("@/pages/accounting/BankStatementPage"), "BankStatementPage");
+const InvoicePage = page(() => import("@/pages/accounting/InvoicePage"), "InvoicePage");
+const JournalPage = page(() => import("@/pages/accounting/JournalPage"), "JournalPage");
+const AuditLogPage = page(() => import("@/pages/audit/AuditLogPage"), "AuditLogPage");
+const ChangePasswordPage = page(() => import("@/pages/auth/ChangePasswordPage"), "ChangePasswordPage");
+const ClientDetailPage = page(() => import("@/pages/clients/ClientDetailPage"), "ClientDetailPage");
+const ClientFormPage = page(() => import("@/pages/clients/ClientFormPage"), "ClientFormPage");
+const ClientsPage = page(() => import("@/pages/clients/ClientsPage"), "ClientsPage");
+const DashboardPage = page(() => import("@/pages/dashboard/DashboardPage"), "DashboardPage");
+const AssistantPage = page(() => import("@/pages/assistant/AssistantPage"), "AssistantPage");
+const DocumentsPage = page(() => import("@/pages/documents/DocumentsPage"), "DocumentsPage");
+const FirmsPage = page(() => import("@/pages/platform/FirmsPage"), "FirmsPage");
+const PortalPage = page(() => import("@/pages/portal/PortalPage"), "PortalPage");
+const TaxRulePage = page(() => import("@/pages/rules/TaxRulePage"), "TaxRulePage");
+const TaxRulesPage = page(() => import("@/pages/rules/TaxRulesPage"), "TaxRulesPage");
+const SettingsPage = page(() => import("@/pages/settings/SettingsPage"), "SettingsPage");
+const NoticePage = page(() => import("@/pages/tax/NoticePage"), "NoticePage");
+const ReturnPage = page(() => import("@/pages/tax/ReturnPage"), "ReturnPage");
+const TaxPage = page(() => import("@/pages/tax/TaxPage"), "TaxPage");
+const CompliancePage = page(() => import("@/pages/work/CompliancePage"), "CompliancePage");
+const AccountPage = page(() => import("@/pages/auth/AccountPage"), "AccountPage");
+const ForgotPasswordPage = page(() => import("@/pages/auth/ResetPages"), "ForgotPasswordPage");
+const ResetPasswordPage = page(() => import("@/pages/auth/ResetPages"), "ResetPasswordPage");
+
+const Loading = () => <div className="flex min-h-64 items-center justify-center text-sm text-muted" role="status">Loading…</div>;
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
@@ -41,6 +51,7 @@ function RequireAuth({ children }: { children: ReactNode }) {
   if (user.mustChangePassword && location.pathname !== "/change-password") {
     return <Navigate to="/change-password" replace />;
   }
+  if (user.mfaSetupRequired && !user.mustChangePassword && location.pathname !== "/account") return <Navigate to="/account" replace />;
   return <>{children}</>;
 }
 
@@ -68,8 +79,12 @@ function Shell() {
 
 export function App() {
   return (
+    <Suspense fallback={<Loading />}>
     <Routes>
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="/account" element={<RequireAuth><PageBoundary><AccountPage /></PageBoundary></RequireAuth>} />
       <Route path="/change-password" element={<RequireAuth><ChangePasswordPage /></RequireAuth>} />
       <Route element={<RequireAuth><Shell /></RequireAuth>}>
         <Route index element={<Home />} />
@@ -97,5 +112,6 @@ export function App() {
         <Route path="*" element={<EmptyState title="Page not found" description="Check the address and try again." />} />
       </Route>
     </Routes>
+    </Suspense>
   );
 }

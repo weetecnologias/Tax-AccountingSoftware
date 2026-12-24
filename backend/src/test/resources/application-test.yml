@@ -3,6 +3,8 @@ spring:
   config:
     import: []
 taxpilot:
+  jobs:
+    poll-ms: 200
   security:
     jwt-secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQtMzItYnl0ZXMhISE=
     cookie-secure: false

@@ -37,7 +37,7 @@ export function PortalPage() {
       <header className="border-b border-line bg-white">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between gap-3 px-4">
           <div className="min-w-0"><p className="truncate font-semibold text-primary">{h?.clientName ?? "TaxPilot"}</p><p className="truncate text-xs text-muted">{h ? `with ${h.firmName}` : ""}</p></div>
-          <div className="flex items-center gap-1"><NotificationBell /><Link to="/change-password" className="rounded-md p-2 hover:bg-mint" aria-label="Change password" title="Change password"><KeyRound className="h-5 w-5" /></Link>
+          <div className="flex items-center gap-1"><NotificationBell /><Link to="/account" className="rounded-md p-2 hover:bg-mint" aria-label="My account" title="My account"><KeyRound className="h-5 w-5" /></Link>
             <Button variant="ghost" onClick={async () => { await logout(); navigate("/login"); }}><LogOut className="h-4 w-4" /> Sign out</Button></div>
         </div>
       </header>

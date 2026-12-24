@@ -102,6 +102,14 @@ public class ClientService {
         return encryptor.decryptString(client.getPanEncrypted());
     }
 
+    /** Shows the full PAN to one person, once, and records that it was shown. */
+    @Transactional
+    public String revealPan(UUID id) {
+        Client client = find(id);
+        audit.record("PAN_VIEWED", "CLIENT", id, id, Map.of("panLast4", client.getPanLast4()));
+        return panOf(client);
+    }
+
     @Transactional(readOnly = true)
     public List<StatusHistoryEntry> history(UUID clientId) {
         find(clientId);
@@ -168,7 +176,7 @@ public class ClientService {
             throw ApiException.conflict("STALE_VERSION", "This record was changed by someone else. Reload and try again.");
         }
         Map<String, Object> changed = new LinkedHashMap<>();
-        String pan = validatePan(req.pan(), req.entityType());
+        String pan = validatePan(req.pan() == null || req.pan().isBlank() ? panOf(client) : req.pan(), req.entityType());
         String panHash = blindIndex.of(pan);
         boolean panChanged = !panHash.equals(client.getPanHash());
         if ((panChanged || req.entityType() != client.getEntityType()) && !client.getStatus().identityEditable()) {
@@ -379,7 +387,7 @@ public class ClientService {
         Counts counts = new Counts(gstRegistrations.countByClientId(c.getId()), contacts.countByClientId(c.getId()),
                 documents.countForClient(c.getId()), documents.countAwaitingReview(c.getId()));
         return new ClientDetail(c.getId(), c.getClientCode(), c.getDisplayName(), c.getLegalName(), c.getEntityType(),
-                reveal ? panOf(c) : IndianIds.mask(c.getPanLast4(), 10), reveal, c.getTan(),
+                IndianIds.mask(c.getPanLast4(), 10), reveal, c.getTan(),
                 c.getDateOfIncorporation(), c.getEmail(), c.getPhone(), c.getFyStartMonth(), c.getAccountingMethod(),
                 c.getStatus(), UserRef.of(c.getAccountant()), UserRef.of(c.getReviewer()), c.getNotes(),
                 c.getClosureReason(), c.getClosedAt(), c.getCreatedAt(), c.getUpdatedAt(), c.getVersion(), allowed,

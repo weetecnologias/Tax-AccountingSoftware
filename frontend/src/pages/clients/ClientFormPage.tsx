@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, type Resolver } from "react-hook-form";
 import { useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -29,6 +29,8 @@ const schema = z.object({
   reviewerId: z.string(),
   notes: z.string().max(2000),
 });
+/** On an edit the PAN stays as it is unless a new one is typed. */
+const editSchema = schema.extend({ pan: z.union([z.literal(""), panSchema]) });
 type Values = z.input<typeof schema>;
 type Parsed = z.output<typeof schema>;
 
@@ -50,7 +52,7 @@ export function ClientFormPage() {
   });
 
   const form = useForm<Values, unknown, Parsed>({
-    resolver: zodResolver(schema),
+    resolver: zodResolver(editing ? editSchema : schema) as Resolver<Values, unknown, Parsed>,
     defaultValues: {
       displayName: "", legalName: "", entityType: "", pan: "", tan: "", dateOfIncorporation: "", email: "",
       phone: "", fyStartMonth: 4, accountingMethod: "ACCRUAL", accountantId: "", reviewerId: "", notes: "",
@@ -64,7 +66,7 @@ export function ClientFormPage() {
     if (c) {
       reset({
         displayName: c.displayName, legalName: c.legalName, entityType: c.entityType,
-        pan: c.panRevealed ? c.pan : "", tan: c.tan ?? "", dateOfIncorporation: c.dateOfIncorporation ?? "",
+        pan: "", tan: c.tan ?? "", dateOfIncorporation: c.dateOfIncorporation ?? "",
         email: c.email ?? "", phone: c.phone ?? "", fyStartMonth: c.fyStartMonth, accountingMethod: c.accountingMethod,
         accountantId: c.accountant?.id ?? "", reviewerId: c.reviewer?.id ?? "", notes: c.notes ?? "",
       });
@@ -76,7 +78,6 @@ export function ClientFormPage() {
   const allowedHolder = entityTypes.data?.find((t) => t.value === entityType)?.panHolderTypes;
   const panMismatch = pan.length >= 4 && allowedHolder && !allowedHolder.includes(pan[3]);
   const identityLocked = editing && existing.data && !["DRAFT", "DOCUMENTS_PENDING", "UNDER_VERIFICATION"].includes(existing.data.status);
-  const panHidden = editing && existing.data && !existing.data.panRevealed;
 
   const save = useMutation({
     mutationFn: (v: Parsed) => {
@@ -102,9 +103,6 @@ export function ClientFormPage() {
 
   if (editing && existing.isError) return <ErrorState error={existing.error} onRetry={() => existing.refetch()} />;
   if (editing && existing.isPending) return <Skeleton className="h-96" />;
-  if (panHidden) {
-    return <ErrorState error={new Error("Editing a client requires permission to view its full PAN.")} />;
-  }
 
   return (
     <div>

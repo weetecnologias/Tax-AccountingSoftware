@@ -15,7 +15,7 @@ class FieldEncryptorTest {
     private static final String KEY_B = Base64.getEncoder().encodeToString("0123456789abcdef0123456789abcdef".getBytes());
 
     private static TaxpilotProperties props(String encKey, String hmacKey) {
-        return new TaxpilotProperties(null, new TaxpilotProperties.Crypto(encKey, hmacKey), null, null, null, null);
+        return new TaxpilotProperties(null, new TaxpilotProperties.Crypto(encKey, hmacKey, 1, null), null, null, null, null, null, null, null);
     }
 
     @Test

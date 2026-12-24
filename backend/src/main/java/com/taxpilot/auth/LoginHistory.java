@@ -10,7 +10,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "login_history")
-public class LoginHistory {
+public class LoginHistory extends com.taxpilot.common.InsertOnly {
 
     @Id
     private UUID id;
@@ -54,4 +54,9 @@ public class LoginHistory {
     public boolean isSuccess() { return success; }
     public String getFailureReason() { return failureReason; }
     public UUID getUserId() { return userId; }
+
+    @Override
+    public UUID getId() {
+        return id;
+    }
 }

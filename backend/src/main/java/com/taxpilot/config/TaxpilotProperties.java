@@ -13,7 +13,18 @@ public record TaxpilotProperties(
         Storage storage,
         Scan scan,
         Bootstrap bootstrap,
-        Cors cors) {
+        Cors cors,
+        Mail mail,
+        Ocr ocr,
+        /** Address people open in the browser; used for links in emails. */
+        String publicUrl) {
+
+    public record Mail(String host, int port, String username, String password, String from, boolean starttls) {
+    }
+
+    /** Command that reads an image on standard input and writes its text to standard output. Empty: scans are refused. */
+    public record Ocr(String command, Duration timeout) {
+    }
 
     public record Security(
             String jwtSecret,
@@ -26,8 +37,8 @@ public record TaxpilotProperties(
             Duration lockoutDuration) {
     }
 
-    /** Base64-encoded 256-bit keys. */
-    public record Crypto(String encryptionKey, String hmacKey) {
+    /** Base64-encoded 256-bit keys. Old keys ("1:key,2:key") stay readable until everything is re-encrypted. */
+    public record Crypto(String encryptionKey, String hmacKey, Integer encryptionKeyVersion, String encryptionOldKeys) {
     }
 
     public record Storage(String type, String localPath, S3 s3, long maxUploadBytes) {

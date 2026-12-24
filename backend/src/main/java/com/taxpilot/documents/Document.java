@@ -18,7 +18,7 @@ import jakarta.persistence.Version;
 
 @Entity
 @Table(name = "documents")
-public class Document {
+public class Document extends com.taxpilot.common.InsertOnly {
 
     public enum Status {
         UPLOADED, DUPLICATE_SUSPECTED, REVIEW_REQUIRED, APPROVED, REJECTED, ARCHIVED;

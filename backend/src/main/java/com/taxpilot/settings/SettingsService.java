@@ -43,13 +43,14 @@ public class SettingsService {
             @Size(max = 200) String website,
             @Size(max = 500) String reportFooter,
             boolean allowSelfApproval,
+            @jakarta.validation.constraints.Pattern(regexp = "OPTIONAL|PRIVILEGED|ALL") String mfaPolicy,
             long version) {
     }
 
     public record SettingsDto(String displayName, String legalName, String tagline, String addressLine1,
                               String addressLine2, String city, String stateCode, String stateName, String pincode,
                               String gstin, String pan, String email, String phone, String website,
-                              String reportFooter, boolean allowSelfApproval, Instant updatedAt, long version) {
+                              String reportFooter, boolean allowSelfApproval, String mfaPolicy, Instant updatedAt, long version) {
     }
 
     /** Letterhead block printed at the top of reports. */
@@ -131,6 +132,7 @@ public class SettingsService {
         Map<String, Object> changes = new LinkedHashMap<>();
         if (s.isAllowSelfApproval() != r.allowSelfApproval()) changes.put("allowSelfApproval", r.allowSelfApproval());
         if (!s.getDisplayName().equals(r.displayName().trim())) changes.put("displayName", r.displayName().trim());
+        if (r.mfaPolicy() != null && !r.mfaPolicy().equals(s.getMfaPolicy())) changes.put("mfaPolicy", r.mfaPolicy());
         changes.put("letterheadUpdated", true);
         s.apply(r, me.id());
         repo.save(s);
@@ -163,6 +165,6 @@ public class SettingsService {
                 s.getAddressLine2(), s.getCity(), s.getStateCode(),
                 s.getStateCode() == null ? null : IndianStates.CODES.get(s.getStateCode()), s.getPincode(),
                 s.getGstin(), s.getPan(), s.getEmail(), s.getPhone(), s.getWebsite(), s.getReportFooter(),
-                s.isAllowSelfApproval(), s.getUpdatedAt(), s.getVersion());
+                s.isAllowSelfApproval(), s.getMfaPolicy(), s.getUpdatedAt(), s.getVersion());
     }
 }

@@ -33,6 +33,7 @@ public class OrganisationSettings {
     private String website;
     @Column(name = "report_footer") private String reportFooter;
     @Column(name = "allow_self_approval", nullable = false) private boolean allowSelfApproval;
+    @Column(name = "mfa_policy", nullable = false) private String mfaPolicy = "OPTIONAL";
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
     @Column(name = "updated_by") private UUID updatedBy;
     @Version private long version;
@@ -61,6 +62,7 @@ public class OrganisationSettings {
     public String getWebsite() { return website; }
     public String getReportFooter() { return reportFooter; }
     public boolean isAllowSelfApproval() { return allowSelfApproval; }
+    public String getMfaPolicy() { return mfaPolicy; }
     public Instant getUpdatedAt() { return updatedAt; }
     public UUID getUpdatedBy() { return updatedBy; }
     public long getVersion() { return version; }
@@ -81,6 +83,7 @@ public class OrganisationSettings {
         website = blank(r.website());
         reportFooter = blank(r.reportFooter());
         allowSelfApproval = r.allowSelfApproval();
+        if (r.mfaPolicy() != null) mfaPolicy = r.mfaPolicy();
         updatedBy = by;
     }
 

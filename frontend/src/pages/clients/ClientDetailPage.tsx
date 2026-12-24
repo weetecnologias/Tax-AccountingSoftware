@@ -8,6 +8,7 @@ import { ConfirmDialog, DetailList, ErrorState, PageHeader, Pagination, Skeleton
 import { DocumentsTable, UploadDialog } from "@/components/documents";
 import { Button, Card, CardHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui";
 import { labelOf, useEntityTypes } from "@/hooks/useReference";
+import { Reveal } from "@/components/reveal";
 import { api, qs } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, humanize, MONTHS } from "@/lib/utils";
@@ -106,7 +107,7 @@ export function ClientDetailPage() {
               <Button variant="secondary" onClick={() => navigate(`/accounting?clientId=${id}`)}><BookOpen className="h-4 w-4" /> Books</Button>
             )}
             {can("TAX_READ") && <Button variant="secondary" onClick={() => navigate(`/tax?clientId=${id}`)}><ReceiptIndianRupee className="h-4 w-4" /> Taxes</Button>}
-            {editable && c.panRevealed && (
+            {editable && (
               <Button variant="secondary" onClick={() => navigate(`/clients/${id}/edit`)}><Pencil className="h-4 w-4" /> Edit</Button>
             )}
           </>
@@ -152,7 +153,7 @@ export function ClientDetailPage() {
               <DetailList items={[
                 { label: "Legal name", value: c.legalName },
                 { label: "Entity type", value: labelOf(entityTypes.data, c.entityType) },
-                { label: "PAN", value: <span className="font-mono">{c.pan}</span> },
+                { label: "PAN", value: <Reveal key={c.id} masked={c.panMasked} path={`/clients/${id}/reveal-pan`} allowed={c.canRevealPan} what="PAN" /> },
                 { label: "TAN", value: c.tan ? <span className="font-mono">{c.tan}</span> : "—" },
                 { label: "Incorporation / birth date", value: formatDate(c.dateOfIncorporation) },
                 { label: "Financial year starts", value: MONTHS[c.fyStartMonth - 1] },

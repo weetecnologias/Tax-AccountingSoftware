@@ -95,6 +95,10 @@ public abstract class ApiTestSupport {
     }
 
     protected record TestUser(String id, String email, String token) {
+        /** The same person with a newer session. */
+        public TestUser with(String newToken) {
+            return new TestUser(id, email, newToken);
+        }
     }
 
     protected MockHttpServletRequestBuilder authed(MockHttpServletRequestBuilder req, String token) {
