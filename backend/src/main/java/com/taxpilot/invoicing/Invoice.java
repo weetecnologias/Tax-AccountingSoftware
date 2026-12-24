@@ -80,6 +80,21 @@ public class Invoice extends BaseEntity {
     @Column(name = "idempotency_key", updatable = false) private String idempotencyKey;
     @Column(name = "original_invoice_id", updatable = false) private UUID originalInvoiceId;
     @Column(name = "note_reason") private String noteReason;
+    @Column(name = "supply_date") private LocalDate supplyDate;
+    @Column(name = "advance_received_on") private LocalDate advanceReceivedOn;
+
+    public LocalDate getSupplyDate() { return supplyDate; }
+    public LocalDate getAdvanceReceivedOn() { return advanceReceivedOn; }
+
+    void setSupplyDates(LocalDate supplyDate, LocalDate advanceReceivedOn) {
+        this.supplyDate = supplyDate;
+        this.advanceReceivedOn = advanceReceivedOn;
+    }
+
+    /** The date whose GST rates apply (time of supply, CGST Act s.14). */
+    public LocalDate gstRateDate() {
+        return com.taxpilot.rules.RuleMath.gstRateDate(supplyDate, invoiceDate, advanceReceivedOn);
+    }
 
     public UUID getOriginalInvoiceId() { return originalInvoiceId; }
     public String getNoteReason() { return noteReason; }

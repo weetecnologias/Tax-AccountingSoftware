@@ -154,7 +154,7 @@ class InvoiceIT extends AccountingTestSupport {
                 .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("partyId"));
         // 12% is still valid for a date before the change.
         JsonNode rates = getJson("/api/v1/invoices/gst-rates?date=2025-06-01", accountant.token());
-        assertThat(rates.valueStream().map(r -> r.get("rate").asString())).contains("12.00");
+        assertThat(rates.valueStream().map(r -> r.get("rate").asString())).contains("12");
     }
 
     @Test

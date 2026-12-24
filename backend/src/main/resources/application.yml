@@ -84,6 +84,9 @@ taxpilot:
     admin-email: ${TAXPILOT_ADMIN_EMAIL:}
     admin-password: ${TAXPILOT_ADMIN_PASSWORD:}
     admin-name: ${TAXPILOT_ADMIN_NAME:Administrator}
+  push:
+    # Contact address that browser push services may use to reach the platform operator.
+    contact: ${TAXPILOT_PUSH_CONTACT:https://github.com/weetecnologias}
   cors:
     allowed-origins: ${TAXPILOT_CORS_ORIGINS:}
 

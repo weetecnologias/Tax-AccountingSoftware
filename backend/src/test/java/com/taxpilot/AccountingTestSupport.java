@@ -28,6 +28,7 @@ public abstract class AccountingTestSupport extends ApiTestSupport {
 
     @BeforeEach
     void setUpBooks() throws Exception {
+        approveSeededRules();
         accountant = createUser("ACCOUNTANT");
         partner = createUser("PARTNER");
         TestUser approver = createUser("PARTNER");

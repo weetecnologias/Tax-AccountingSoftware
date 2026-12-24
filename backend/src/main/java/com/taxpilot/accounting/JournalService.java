@@ -52,10 +52,11 @@ public class JournalService {
     private final AuditService audit;
     private final JdbcTemplate jdbc;
     private final SettingsService settings;
+    private final com.taxpilot.notifications.NotificationService notifications;
 
     public JournalService(JournalRepository journals, LedgerAccountRepository accounts, PeriodService periods,
                           ClientService clients, UserRepository users, AuditService audit, JdbcTemplate jdbc,
-                          SettingsService settings) {
+                          SettingsService settings, com.taxpilot.notifications.NotificationService notifications) {
         this.journals = journals;
         this.accounts = accounts;
         this.periods = periods;
@@ -64,6 +65,7 @@ public class JournalService {
         this.audit = audit;
         this.jdbc = jdbc;
         this.settings = settings;
+        this.notifications = notifications;
     }
 
     /** Result of a create call: whether the entry was newly created or returned for a repeated idempotency key. */
@@ -158,6 +160,8 @@ public class JournalService {
         entry.submit(me.id());
         journals.save(entry);
         audit.record("JOURNAL_SUBMITTED", "JOURNAL_ENTRY", id, entry.getClientId(), summary(entry));
+        notifications.approvalNeeded(entry.getClientId(), me.id(), "journal " + entry.getNarration(), "/accounting/journals/" + id,
+                "approve:" + id + ":" + entry.getSubmittedAt());
         return toDetail(entry);
     }
 
@@ -191,6 +195,8 @@ public class JournalService {
         Map<String, Object> d = summary(entry);
         d.put("reason", reason.trim());
         audit.record("JOURNAL_REJECTED", "JOURNAL_ENTRY", id, entry.getClientId(), d);
+        notifications.notify(List.of(entry.getPreparedBy()), "REJECTED", "WARNING", "Journal returned for correction", reason.trim(),
+                "/accounting/journals/" + id, null);
         return toDetail(entry);
     }
 

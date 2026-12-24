@@ -41,6 +41,14 @@ public abstract class ApiTestSupport {
     @Autowired
     protected JsonMapper json;
 
+    @Autowired
+    protected org.springframework.jdbc.core.JdbcTemplate db;
+
+    /** Stands in for the tax expert's review of the starting rulebook; RuleEngineIT covers the real workflow. */
+    protected void approveSeededRules() {
+        db.update("update tax_rule_versions set status = 'APPROVED', reviewed_at = now() where status = 'IN_REVIEW' and drafted_by is null");
+    }
+
     private static String adminToken;
 
     /** Logs in as the bootstrap admin, changing the temporary password the first time. */

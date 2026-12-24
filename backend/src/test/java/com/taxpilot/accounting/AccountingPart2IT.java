@@ -189,25 +189,6 @@ class AccountingPart2IT extends AccountingTestSupport {
         assertThat(audit.get("totalItems").asLong()).isGreaterThanOrEqualTo(9);
     }
 
-    @Test
-    void gstRateSlabsAreReviewedByATaxApprover() throws Exception {
-        JsonNode slabs = getJson("/api/v1/settings/gst-rates", accountant.token());
-        assertThat(slabs.size()).isGreaterThanOrEqualTo(10);
-        String pending = slabs.valueStream().filter(s -> s.get("reviewStatus").asString().equals("PENDING_REVIEW"))
-                .findFirst().orElseThrow().get("id").asString();
-        mvc.perform(authed(post("/api/v1/settings/gst-rates/" + pending + "/approve"), accountant.token()))
-                .andExpect(status().isForbidden());
-        JsonNode approved = read(mvc.perform(authed(post("/api/v1/settings/gst-rates/" + pending + "/approve"), partner.token()))
-                .andExpect(status().isOk()).andReturn());
-        assertThat(approved.get("reviewStatus").asString()).isEqualTo("APPROVED");
-        assertThat(approved.get("reviewedBy").asString()).isEqualTo("Test PARTNER");
-        assertThat(approved.get("reviewedAt").isNull()).isFalse();
-        mvc.perform(authed(post("/api/v1/settings/gst-rates/" + pending + "/approve"), partner.token()))
-                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("ALREADY_REVIEWED"));
-        JsonNode audit = getJson("/api/v1/audit-logs?action=GST_RATE_APPROVED&entityId=" + pending, admin());
-        assertThat(audit.get("totalItems").asLong()).isEqualTo(1);
-    }
-
     // ---------------------------------------------------------------- helpers
 
     private JsonNode prepareClose() throws Exception {

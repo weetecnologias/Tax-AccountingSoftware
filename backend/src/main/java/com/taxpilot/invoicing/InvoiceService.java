@@ -34,6 +34,10 @@ import com.taxpilot.common.validation.IndianStates;
 import com.taxpilot.invoicing.InvoicingRepositories.InvoiceRepository;
 import com.taxpilot.invoicing.InvoicingRepositories.PartyRepository;
 import com.taxpilot.security.CurrentUser;
+import com.taxpilot.notifications.NotificationService;
+import com.taxpilot.rules.RuleMath;
+import com.taxpilot.rules.RuleService;
+import com.taxpilot.rules.RuleVersion;
 import com.taxpilot.settings.SettingsService;
 import com.taxpilot.users.UserDtos.UserRef;
 import com.taxpilot.users.UserRepository;
@@ -53,6 +57,7 @@ import jakarta.validation.constraints.Size;
 public class InvoiceService {
 
     static final String TPL = "IN-STANDARD:";
+    public static final String GST_RATES = "GST.RATES";
 
     // ---------------------------------------------------------------- DTOs
 
@@ -67,7 +72,8 @@ public class InvoiceService {
                                  UUID gstRegistrationId, String placeOfSupply, Boolean reverseCharge,
                                  @Size(max = 16) String supplierInvoiceNumber, @Size(max = 1000) String notes,
                                  @NotEmpty @Size(max = 200) List<@Valid LineRequest> lines, Long version,
-                                 UUID originalInvoiceId, @Size(max = 300) String noteReason) {
+                                 UUID originalInvoiceId, @Size(max = 300) String noteReason,
+                                 LocalDate supplyDate, LocalDate advanceReceivedOn) {
     }
 
     public record LineDto(UUID id, int lineNo, String description, String hsnSac, UUID accountId, String accountCode,
@@ -85,7 +91,8 @@ public class InvoiceService {
                              Instant submittedAt, UserRef approvedBy, Instant approvedAt, boolean selfApproved,
                              String rejectionReason, List<LineDto> lines, List<String> allowedActions,
                              Instant createdAt, long version, UUID originalInvoiceId, String originalNumber,
-                             String noteReason, String notesPostedTotal, String noteableBalance) {
+                             String noteReason, String notesPostedTotal, String noteableBalance,
+                             LocalDate supplyDate, LocalDate advanceReceivedOn) {
     }
 
     public record SeriesDto(UUID id, String kind, UUID gstRegistrationId, String gstin, String prefix,
@@ -111,11 +118,14 @@ public class InvoiceService {
     private final UserRepository users;
     private final AuditService audit;
     private final JdbcTemplate jdbc;
+    private final RuleService rules;
+    private final NotificationService notifications;
 
     public InvoiceService(InvoiceRepository invoices, PartyRepository parties, LedgerAccountRepository accounts,
                           GstRegistrationRepository gstRegs, ClientService clients, PeriodService periods,
                           JournalService journals, SettingsService settings, UserRepository users,
-                          AuditService audit, JdbcTemplate jdbc) {
+                          AuditService audit, JdbcTemplate jdbc, RuleService rules,
+                          NotificationService notifications) {
         this.invoices = invoices;
         this.parties = parties;
         this.accounts = accounts;
@@ -127,6 +137,8 @@ public class InvoiceService {
         this.users = users;
         this.audit = audit;
         this.jdbc = jdbc;
+        this.rules = rules;
+        this.notifications = notifications;
     }
 
     // ---------------------------------------------------------------- queries
@@ -153,12 +165,9 @@ public class InvoiceService {
 
     @Transactional(readOnly = true)
     public List<RateDto> rates(LocalDate date) {
-        return jdbc.query("""
-                select rate, description, review_status from gst_rate_slabs
-                where effective_from <= ? and (effective_to is null or effective_to >= ?) and review_status <> 'RETIRED'
-                order by rate
-                """, (rs, i) -> new RateDto(rs.getBigDecimal("rate").toPlainString(), rs.getString("description"),
-                rs.getString("review_status")), date, date);
+        RuleVersion rule = rules.resolve(GST_RATES, date);
+        return rule.rows("items").stream().map(n -> new RateDto(n.path("rate").asString(), n.path("description").asString(""),
+                rule.provisional() ? "IN_REVIEW" : "APPROVED")).toList();
     }
 
     @Transactional
@@ -242,6 +251,8 @@ public class InvoiceService {
         inv.submit(me.id());
         invoices.save(inv);
         audit.record("INVOICE_SUBMITTED", "INVOICE", id, inv.getClientId(), summary(inv));
+        notifications.approvalNeeded(inv.getClientId(), me.id(), label(inv, parties.findById(inv.getPartyId()).orElseThrow()),
+                "/accounting/invoices/" + id, "approve:" + id + ":" + inv.getSubmittedAt());
         return toDto(inv, true);
     }
 
@@ -257,6 +268,8 @@ public class InvoiceService {
         Map<String, Object> d = summary(inv);
         d.put("reason", reason.trim());
         audit.record("INVOICE_REJECTED", "INVOICE", id, inv.getClientId(), d);
+        notifications.notify(List.of(inv.getPreparedBy()), "REJECTED", "WARNING", "Invoice returned for correction", reason.trim(),
+                "/accounting/invoices/" + id, null);
         return toDto(inv, true);
     }
 
@@ -285,6 +298,12 @@ public class InvoiceService {
         boolean self = settings.checkApprover(me.id(), "approve", inv.getPreparedBy(), inv.getSubmittedBy()).selfApproval();
         requireActiveClient(inv.getClientId());
         AccountingPeriod period = requireOpenPeriod(inv);
+        RuleVersion rateRule = null;
+        if (inv.getCgstTotal().add(inv.getSgstTotal()).add(inv.getIgstTotal()).signum() > 0) {
+            rateRule = rules.resolve(GST_RATES, rateDate(inv));
+            rules.requireApproved(rateRule);
+            requireValidRates(inv, rateRule);
+        }
         Party party = parties.findById(inv.getPartyId()).orElseThrow();
         Invoice original = null;
         if (inv.getInvoiceType().isNote()) {
@@ -321,6 +340,10 @@ public class InvoiceService {
         Map<String, Object> d = summary(inv);
         d.put("journal", journal.getEntryNumber());
         if (self) d.put("selfApproved", true);
+        if (rateRule != null) {
+            d.put("rule", rateRule.code() + " v" + rateRule.versionNo());
+            rules.recordUse(inv.getClientId(), "INVOICE", id, label(inv, party), rateDate(inv), true, rateRule);
+        }
         audit.record("INVOICE_POSTED", "INVOICE", id, inv.getClientId(), d);
         return toDto(inv, true);
     }
@@ -472,7 +495,12 @@ public class InvoiceService {
             }
         }
 
-        List<String> allowedRates = rates(r.invoiceDate()).stream().map(RateDto::rate).toList();
+        if (r.advanceReceivedOn() != null && r.advanceReceivedOn().isAfter(LocalDate.now())) {
+            throw ApiException.field("advanceReceivedOn", "The payment date cannot be in the future");
+        }
+        LocalDate rateDate = note ? original.gstRateDate()
+                : RuleMath.gstRateDate(r.supplyDate(), r.invoiceDate(), r.advanceReceivedOn());
+        List<String> allowedRates = rates(rateDate).stream().map(RateDto::rate).toList();
         List<InvoiceCalculator.LineResult> results = new ArrayList<>();
         List<Invoice.Line> lines = new ArrayList<>();
         for (int i = 0; i < r.lines().size(); i++) {
@@ -484,7 +512,7 @@ public class InvoiceService {
             BigDecimal rate = decimal(lr.gstRate(), p + ".gstRate", 2);
             if (allowedRates.stream().noneMatch(a -> new BigDecimal(a).compareTo(rate) == 0)) {
                 throw ApiException.field(p + ".gstRate", "GST rate " + rate.stripTrailingZeros().toPlainString()
-                        + "% is not valid on " + r.invoiceDate());
+                        + "% is not valid on " + rateDate);
             }
             if (reg == null && sales && rate.signum() > 0) {
                 throw ApiException.field(p + ".gstRate", "GST can only be charged from a GST registration");
@@ -519,7 +547,31 @@ public class InvoiceService {
         inv.setHeader(r.invoiceDate(), due, party.getId(), reg == null ? null : reg.getId(), pos, supply, rcm,
                 sales || note ? null : supplierNo, blank(r.notes()));
         if (note) inv.setNote(original.getId(), blank(r.noteReason()));
+        else inv.setSupplyDates(r.supplyDate(), r.advanceReceivedOn());
         inv.replaceLines(lines, totals);
+        if (totals.cgst().add(totals.sgst()).add(totals.igst()).signum() > 0) {
+            rules.recordUse(inv.getClientId(), "INVOICE", inv.getId(), label(inv, party), rateDate, false, rules.resolve(GST_RATES, rateDate));
+        }
+    }
+
+    /** Notes follow the original invoice's rate, even after a rate change. */
+    private LocalDate rateDate(Invoice inv) {
+        return inv.getOriginalInvoiceId() == null ? inv.gstRateDate() : find(inv.getOriginalInvoiceId()).gstRateDate();
+    }
+
+    /** A draft made before an amendment may hold a rate that no longer applies. */
+    private static void requireValidRates(Invoice inv, RuleVersion rule) {
+        for (Invoice.Line l : inv.getLines()) {
+            if (rule.rows("items").stream().noneMatch(n -> new BigDecimal(n.path("rate").asString()).compareTo(l.getGstRate()) == 0)) {
+                throw ApiException.conflict("RATE_CHANGED", "GST rate " + l.getGstRate().stripTrailingZeros().toPlainString()
+                        + "% on line " + l.getLineNo() + " no longer applies. Return the invoice and correct the rate.");
+            }
+        }
+    }
+
+    private static String label(Invoice inv, Party party) {
+        String no = inv.getInvoiceNumber() != null ? inv.getInvoiceNumber() : inv.getSupplierInvoiceNumber();
+        return inv.getInvoiceType().name().replace('_', ' ').toLowerCase() + " " + (no == null ? "draft" : no) + ", " + party.getName();
     }
 
     /** Original grand total less posted (and pending) notes against it, excluding the note being edited. */
@@ -644,7 +696,8 @@ public class InvoiceService {
                 i.getJournalEntryId(), journalNumber, ref(i.getPreparedBy(), cache), ref(i.getSubmittedBy(), cache),
                 i.getSubmittedAt(), ref(i.getApprovedBy(), cache), i.getApprovedAt(), i.isSelfApproved(),
                 i.getRejectionReason(), lines, allowedActions(i, noteable), i.getCreatedAt(), i.getVersion(),
-                i.getOriginalInvoiceId(), originalNumber, i.getNoteReason(), Money.str(notesPosted), Money.str(noteable));
+                i.getOriginalInvoiceId(), originalNumber, i.getNoteReason(), Money.str(notesPosted), Money.str(noteable),
+                i.getSupplyDate(), i.getAdvanceReceivedOn());
     }
 
     private List<String> allowedActions(Invoice i, BigDecimal noteable) {
