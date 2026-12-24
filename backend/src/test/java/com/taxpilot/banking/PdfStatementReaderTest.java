@@ -13,6 +13,7 @@ import org.apache.pdfbox.pdmodel.font.Standard14Fonts;
 import org.junit.jupiter.api.Test;
 
 import com.taxpilot.common.ApiException;
+import com.taxpilot.documents.TextReaderTest;
 
 class PdfStatementReaderTest {
 
@@ -43,7 +44,7 @@ class PdfStatementReaderTest {
     @Test
     void readsMultiLineNarrationAndDirectionFromBalance() throws Exception {
         var r = BankStatementParser.parse("june.pdf", pdf("Account statement|Page 1", "Opening Balance|1,00,000.00", "Date|Narration|Amount|Balance", "01/06/2026|UPI RAO TRADERS|25,000.00|1,25,000.00", "02/06/2026|NEFT RENT", "JUNE OFFICE|15,000.00|1,10,000.00",
-                "Closing Balance|1,10,000.00"));
+                "Closing Balance|1,10,000.00"), TextReaderTest.plain());
         assertThat(r.rows()).hasSize(2);
         assertThat(r.rows().get(0).deposit()).isEqualByComparingTo("25000");
         assertThat(r.rows().get(1).withdrawal()).isEqualByComparingTo("15000");
@@ -54,8 +55,8 @@ class PdfStatementReaderTest {
     @Test
     void refusesWhatItCannotProve() throws Exception {
         byte[] wrong = pdf("Opening Balance|1,000.00", "01/06/2026|UPI|100.00|1,250.00");
-        assertThatThrownBy(() -> BankStatementParser.parse("a.pdf", wrong)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> BankStatementParser.parse("a.pdf", wrong, TextReaderTest.plain())).isInstanceOf(ApiException.class);
         byte[] noOpening = pdf("01/06/2026|UPI|100.00|1,250.00");
-        assertThatThrownBy(() -> BankStatementParser.parse("a.pdf", noOpening)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> BankStatementParser.parse("a.pdf", noOpening, TextReaderTest.plain())).isInstanceOf(ApiException.class);
     }
 }

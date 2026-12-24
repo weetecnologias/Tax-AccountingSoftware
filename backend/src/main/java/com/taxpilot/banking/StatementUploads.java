@@ -18,6 +18,7 @@ import com.taxpilot.common.ApiException;
 import com.taxpilot.common.Organisations;
 import com.taxpilot.common.crypto.FieldEncryptor;
 import com.taxpilot.documents.FileTypeDetector;
+import com.taxpilot.documents.TextReader;
 import com.taxpilot.jobs.JobService;
 import com.taxpilot.security.CurrentUser;
 
@@ -41,9 +42,10 @@ public class StatementUploads {
     private final JsonMapper json;
     private final FieldEncryptor encryptor;
     private final AuditService audit;
+    private final TextReader texts;
     private final int backgroundRows;
 
-    public StatementUploads(ReconciliationService imports, @org.springframework.context.annotation.Lazy JobService jobs, JdbcTemplate jdbc, JsonMapper json, FieldEncryptor encryptor, AuditService audit,
+    public StatementUploads(ReconciliationService imports, @org.springframework.context.annotation.Lazy JobService jobs, JdbcTemplate jdbc, JsonMapper json, FieldEncryptor encryptor, AuditService audit, TextReader texts,
                             @Value("${taxpilot.bank.background-rows:2000}") int backgroundRows) {
         this.imports = imports;
         this.jobs = jobs;
@@ -51,13 +53,14 @@ public class StatementUploads {
         this.json = json;
         this.encryptor = encryptor;
         this.audit = audit;
+        this.texts = texts;
         this.backgroundRows = backgroundRows;
     }
 
     @Transactional(readOnly = true)
     public Preview preview(UUID clientId, UUID ledgerId, MultipartFile file) {
         imports.bankLedger(clientId, ledgerId);
-        List<List<String>> table = BankStatementParser.table(name(file), bytes(file));
+        List<List<String>> table = BankStatementParser.table(name(file), bytes(file), texts);
         BankStatementParser.Layout saved = savedLayout(ledgerId);
         boolean fits = saved != null && saved.firstRow(table) >= 0;
         BankStatementParser.Layout guess = fits ? saved : BankStatementParser.guess(table);
@@ -70,7 +73,7 @@ public class StatementUploads {
         String name = name(file);
         byte[] data = bytes(file);
         imports.bankLedger(clientId, ledgerId);
-        List<List<String>> table = BankStatementParser.table(name, data);
+        List<List<String>> table = BankStatementParser.table(name, data, texts);
         BankStatementParser.Layout use = layout;
         if (use == null) {
             BankStatementParser.Layout saved = savedLayout(ledgerId);
@@ -102,7 +105,7 @@ public class StatementUploads {
                 rs.getString("filename"), encryptor.decrypt(rs.getBytes("data_encrypted")), rs.getString("layout")), uploadId).stream().findFirst()
                 .orElseThrow(() -> ApiException.conflict("ALREADY_IMPORTED", "This upload was already dealt with"));
         BankStatementParser.Layout layout = s.layout() == null ? null : json.readValue(s.layout(), BankStatementParser.Layout.class);
-        ReconciliationService.ImportResult r = imports.importTable(s.client(), s.ledger(), s.name(), s.data(), BankStatementParser.table(s.name(), s.data()), layout);
+        ReconciliationService.ImportResult r = imports.importTable(s.client(), s.ledger(), s.name(), s.data(), BankStatementParser.table(s.name(), s.data(), texts), layout);
         jdbc.update("delete from bank_statement_uploads where id = ?", uploadId);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("statementId", r.statement().id());

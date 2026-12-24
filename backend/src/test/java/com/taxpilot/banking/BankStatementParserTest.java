@@ -19,6 +19,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Test;
 
 import com.taxpilot.common.ApiException;
+import com.taxpilot.documents.TextReaderTest;
 
 class BankStatementParserTest {
 
@@ -28,7 +29,7 @@ class BankStatementParserTest {
     @CsvSource({"hdfc-sample.csv,HDFC", "icici-sample.csv,ICICI", "sbi-sample.csv,SBI", "axis-sample.csv,AXIS",
             "kotak-sample.csv,KOTAK"})
     void everySampleLayoutParsesToTheSameTransactions(String file, String format) throws Exception {
-        BankStatementParser.Result r = BankStatementParser.parse(file, Files.readAllBytes(SAMPLES.resolve(file)));
+        BankStatementParser.Result r = BankStatementParser.parse(file, Files.readAllBytes(SAMPLES.resolve(file)), TextReaderTest.plain());
         assertThat(r.format().name()).isEqualTo(format);
         assertThat(r.rows()).hasSize(5);
         assertThat(r.warnings()).isEmpty();
@@ -66,7 +67,7 @@ class BankStatementParserTest {
             r2.createCell(2).setCellValue(500);
             r2.createCell(4).setCellValue(500.5);
             wb.write(out);
-            BankStatementParser.Result r = BankStatementParser.parse("statement.xlsx", out.toByteArray());
+            BankStatementParser.Result r = BankStatementParser.parse("statement.xlsx", out.toByteArray(), TextReaderTest.plain());
             assertThat(r.rows()).hasSize(2);
             assertThat(r.rows().getFirst().date()).isEqualTo(LocalDate.of(2026, 4, 1));
             assertThat(r.rows().getFirst().deposit()).isEqualByComparingTo("1000.50");
@@ -82,15 +83,15 @@ class BankStatementParserTest {
                 01/04/2026,A,,100.00,100.00
                 02/04/2026,B,10.00,,95.00
                 """;
-        BankStatementParser.Result r = BankStatementParser.parse("x.csv", csv.getBytes(StandardCharsets.UTF_8));
+        BankStatementParser.Result r = BankStatementParser.parse("x.csv", csv.getBytes(StandardCharsets.UTF_8), TextReaderTest.plain());
         assertThat(r.warnings()).anyMatch(w -> w.contains("running balance"));
     }
 
     @Test
     void rejectsFilesWithoutARecognisableHeader() {
-        assertThatThrownBy(() -> BankStatementParser.parse("x.csv", "foo,bar\n1,2\n".getBytes()))
+        assertThatThrownBy(() -> BankStatementParser.parse("x.csv", "foo,bar\n1,2\n".getBytes(), TextReaderTest.plain()))
                 .isInstanceOf(ApiException.class).hasMessageContaining("header");
-        assertThatThrownBy(() -> BankStatementParser.parse("x.pdf", new byte[]{1}))
+        assertThatThrownBy(() -> BankStatementParser.parse("x.pdf", new byte[]{1}, TextReaderTest.plain()))
                 .isInstanceOf(ApiException.class);
     }
 

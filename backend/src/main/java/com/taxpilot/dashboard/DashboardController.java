@@ -91,7 +91,7 @@ public class DashboardController {
 
         return new Summary(Instant.now(), totalClients, byStatus.get("ACTIVE"), byStatus.get("READY_FOR_APPROVAL"),
                 clients.countOpenWithoutAccountant(), byStatus, totalDocs,
-                documents.countByStatusIn(Document.Status.AWAITING_REVIEW), docsByStatus.get("DUPLICATE_SUSPECTED"),
+                documents.countByCurrentVersionTrueAndStatusIn(Document.Status.AWAITING_REVIEW), docsByStatus.get("DUPLICATE_SUSPECTED"),
                 documents.countByUploadedAtGreaterThanEqual(startOfToday), docsByStatus, uploads, recent,
                 journals.countByStatus(JournalEntry.Status.PENDING_APPROVAL),
                 journals.countByStatus(JournalEntry.Status.APPROVED),

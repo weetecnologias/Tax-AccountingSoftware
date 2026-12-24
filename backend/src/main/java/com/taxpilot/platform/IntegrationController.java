@@ -21,10 +21,12 @@ public class IntegrationController {
 
     private final AssistantModel assistant;
     private final boolean scan;
+    private final com.taxpilot.documents.TextReader texts;
 
-    public IntegrationController(AssistantModel assistant, @Value("${taxpilot.scan.enabled:false}") boolean scan) {
+    public IntegrationController(AssistantModel assistant, com.taxpilot.documents.TextReader texts, @Value("${taxpilot.scan.enabled:false}") boolean scan) {
         this.assistant = assistant;
         this.scan = scan;
+        this.texts = texts;
     }
 
     @GetMapping
@@ -38,6 +40,7 @@ public class IntegrationController {
                 new Integration("Bank feeds", "Fetch bank statements automatically", false, "Upload CSV, Excel or PDF statements", "Account Aggregator or bank agreement"),
                 new Integration("Browser notifications", "Alerts on phones and computers", true, "Each user switches them on from the bell menu", null),
                 new Integration("Assistant (Claude)", "Suggested answers and draft replies", assistant.available(), assistant.available() ? "Each firm switches it on in Settings" : "Switched off on this server", assistant.available() ? null : "TAXPILOT_ASSISTANT_ENABLED=true and ANTHROPIC_API_KEY on the server"),
+                new Integration("Reading scanned pictures", "Bank statements and bills that are photographs or scans", texts.available(), texts.available() ? "Read on this server; a person checks the result" : "Files with real text work; scans are refused", texts.available() ? null : "TAXPILOT_OCR_COMMAND naming a program such as Tesseract"),
                 new Integration("Virus scanner (ClamAV)", "Check uploaded files", scan, scan ? "Every upload is scanned" : "Uploads are marked as not scanned", scan ? null : "TAXPILOT_SCAN_ENABLED=true and a ClamAV server"));
     }
 }

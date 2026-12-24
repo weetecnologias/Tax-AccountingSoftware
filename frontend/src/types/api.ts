@@ -180,6 +180,8 @@ export type DocumentItem = {
   reviewComment: string | null;
   version: number;
   canReview: boolean;
+  versionNo: number;
+  current: boolean;
 };
 
 export type AuditEntry = {

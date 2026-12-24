@@ -1,12 +1,13 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, FileDown, FileMinus, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, FileDown, FileMinus, Plus, ScanText, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFieldArray, useForm, useWatch } from "react-hook-form";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ConfirmDialog, DetailList, ErrorState, PageHeader, Skeleton, StatusBadge } from "@/components/common";
+import { FormDialog } from "@/components/form-dialog";
 import { Badge, Button, Card, CardHeader, Field, Input, Select, Table, Td, Textarea, Th } from "@/components/ui";
 import { useAccounts } from "@/hooks/useAccounting";
 import { useStates } from "@/hooks/useReference";
@@ -70,6 +71,7 @@ const schema = z.object({
   lines: z.array(lineSchema).min(1),
 });
 type Values = z.infer<typeof schema>;
+type Bill = { partyId: string | null; invoiceNumber: string | null; invoiceDate: string | null; taxable: string | null; total: string | null; gstRate: string | null; scanned: boolean; checks: string[] };
 
 function InvoiceEditor({ clientId, type, existing, original, onDone }: {
   clientId: string; type: InvoiceType; existing: Invoice | null; original: Invoice | null; onDone: () => void;
@@ -133,6 +135,21 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
   const pos = w.placeOfSupply || (sales ? party?.stateCode : reg?.stateCode ?? party?.stateCode) || "";
   const inter = sales ? !!reg && !!pos && reg.stateCode !== pos : !!party?.stateCode && !!pos && party.stateCode !== pos;
 
+  const [reading, setReading] = useState(false);
+  const [bill, setBill] = useState<Bill | null>(null);
+  const readBill = async (_: unknown, files: Record<string, File | undefined>) => {
+    const fd = new FormData();
+    fd.append("file", files.file!);
+    fd.append("clientId", clientId);
+    const b = await api.post<Bill>("/invoices/read-bill", fd);
+    if (b.partyId) setValue("partyId", b.partyId, { shouldValidate: true });
+    if (b.invoiceDate) setValue("invoiceDate", b.invoiceDate);
+    if (b.invoiceNumber) setValue("supplierInvoiceNumber", b.invoiceNumber);
+    if (b.taxable) { setValue("lines.0.unitPrice", b.taxable); setValue("lines.0.quantity", "1"); }
+    if (b.gstRate && rates.data?.some((r) => Number(r.rate) === Number(b.gstRate))) setValue("lines.0.gstRate", b.gstRate);
+    setBill(b);
+  };
+
   const pickItem = (i: number, id: string) => {
     const it = items.data?.find((x) => x.id === id);
     if (!it) return;
@@ -187,7 +204,13 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
           : existing ? "Edit draft invoice" : `New ${sales ? "sales" : "purchase"} invoice`}
         description={note ? `Customer, GSTIN, place of supply and reverse charge follow the original invoice. Up to ₹${formatINR(original?.noteableBalance ?? "0")} can still be ${type === "CREDIT_NOTE" ? "credited" : "debited"}.`
           : sales ? "The invoice number is assigned when the invoice is approved." : "Record the supplier's invoice exactly as received."}
-        actions={<Button variant="secondary" onClick={() => (existing ? onDone() : navigate(-1))}><ArrowLeft className="h-4 w-4" /> Back</Button>} />
+        actions={<>{type === "PURCHASE" && !existing && <Button variant="secondary" onClick={() => setReading(true)}><ScanText className="h-4 w-4" /> Read a bill</Button>}<Button variant="secondary" onClick={() => (existing ? onDone() : navigate(-1))}><ArrowLeft className="h-4 w-4" /> Back</Button></>} />
+      {reading && <FormDialog title="Read a bill" description="Fills in what can be read from a PDF or picture. Nothing is saved until you check it and save the draft." submitLabel="Read" onClose={() => setReading(false)} onSubmit={readBill}
+        fields={[{ name: "file", label: "Bill (PDF, PNG or JPG)", type: "file", required: true, accept: ".pdf,.png,.jpg,.jpeg" }]} />}
+      {bill && <div role="status" className="mb-5 rounded-md border border-line bg-mint/60 px-4 py-3 text-sm">
+        <p className="font-medium">{bill.scanned ? "Read from a picture: compare every figure with the bill." : "Filled in from the bill. Check it before saving."}{bill.total && ` Total on the bill: ₹${formatINR(bill.total)}.`}</p>
+        {bill.checks.length > 0 && <ul className="mt-1 list-disc pl-5">{bill.checks.map((c) => <li key={c}>{c}</li>)}</ul>}
+      </div>}
       <form onSubmit={handleSubmit((v) => {
         if (note && !v.noteReason.trim()) { setError("noteReason", { message: "Give the reason for the note" }); return; }
         save.mutate(v);

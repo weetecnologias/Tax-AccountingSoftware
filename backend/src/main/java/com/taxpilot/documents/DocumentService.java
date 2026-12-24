@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -46,11 +47,14 @@ public class DocumentService {
     private final MalwareScanner scanner;
     private final FieldEncryptor encryptor;
     private final AuditService audit;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
     private final long maxBytes;
 
     public DocumentService(DocumentRepository documents, ClientService clients, ClientRepository clientRepository,
                            UserRepository users, ObjectStorage storage, MalwareScanner scanner,
-                           FieldEncryptor encryptor, AuditService audit, TaxpilotProperties props) {
+                           FieldEncryptor encryptor, AuditService audit, org.springframework.jdbc.core.JdbcTemplate jdbc,
+                           TaxpilotProperties props) {
+        this.jdbc = jdbc;
         this.documents = documents;
         this.clients = clients;
         this.clientRepository = clientRepository;
@@ -66,7 +70,8 @@ public class DocumentService {
                               String originalFilename, String contentType, long sizeBytes, String sha256,
                               String financialYear, Document.Status status, Document.ScanStatus scanStatus,
                               UUID duplicateOfId, UserRef uploadedBy, Instant uploadedAt, UserRef reviewedBy,
-                              Instant reviewedAt, String reviewComment, long version, boolean canReview) {
+                              Instant reviewedAt, String reviewComment, long version, boolean canReview,
+                              int versionNo, boolean current) {
     }
 
     public record DownloadedFile(String filename, String contentType, byte[] data) {
@@ -74,6 +79,24 @@ public class DocumentService {
 
     @Transactional
     public DocumentDto upload(UUID clientId, DocumentType type, String financialYear, MultipartFile file) {
+        return store(clientId, type, financialYear, file, null);
+    }
+
+    /** Keeps the earlier file and puts this one in its place; it is reviewed afresh. */
+    @Transactional
+    public DocumentDto newVersion(UUID id, MultipartFile file) {
+        Document old = find(id);
+        if (!old.isCurrentVersion()) throw ApiException.conflict("NOT_CURRENT", "A newer version of this document already exists");
+        if (old.getStatus() == Document.Status.ARCHIVED) throw ApiException.conflict("ARCHIVED", "An archived document cannot get a new version");
+        return store(old.getClientId(), old.getDocumentType(), old.getFinancialYear(), file, old);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DocumentDto> versions(UUID id) {
+        return documents.findByGroupIdOrderByVersionNoDesc(find(id).getGroupId()).stream().map(d -> toDto(d, null)).toList();
+    }
+
+    private DocumentDto store(UUID clientId, DocumentType type, String financialYear, MultipartFile file, Document replaced) {
         CurrentUser me = CurrentUser.require();
         Client client = clients.findOpen(clientId);
         if (type == null) {
@@ -113,6 +136,7 @@ public class DocumentService {
                     "The file failed the malware scan and was rejected");
         }
 
+        if (replaced != null && replaced.getSha256().equals(sha256)) throw ApiException.field("file", "This is the same file as the version already stored");
         UUID duplicateOf = documents.findFirstByClientIdAndSha256OrderByUploadedAtAsc(clientId, sha256)
                 .map(Document::getId).orElse(null);
         UUID id = UUID.randomUUID();
@@ -121,6 +145,10 @@ public class DocumentService {
                 ? Document.ScanStatus.CLEAN : Document.ScanStatus.NOT_SCANNED;
         Document doc = new Document(id, clientId, type, filename, contentType, data.length, sha256, key, fy,
                 scanStatus, duplicateOf, me.id());
+        if (replaced != null) {
+            doc.replaces(replaced);
+            documents.saveAndFlush(replaced); // only one version may be current, so the old one steps back first
+        }
 
         storage.put(key, encryptor.encrypt(data));
         try {
@@ -135,14 +163,21 @@ public class DocumentService {
         details.put("sizeBytes", data.length);
         details.put("scan", scanStatus.name());
         if (duplicateOf != null) details.put("duplicateOf", duplicateOf.toString());
-        audit.record("DOCUMENT_UPLOADED", "DOCUMENT", id, clientId, details);
+        if (replaced != null) {
+            details.put("version", doc.getVersionNo());
+            details.put("replaces", replaced.getId().toString());
+            // Papers checked on the old file must be checked again on the new one.
+            jdbc.update("update kyc_items set document_id = ?, status = 'RECEIVED', verified_by = null, verified_at = null, updated_by = ?, updated_at = now() where document_id = ? and status in ('RECEIVED','VERIFIED')",
+                    id, me.id(), replaced.getId());
+        }
+        audit.record(replaced == null ? "DOCUMENT_UPLOADED" : "DOCUMENT_VERSION_ADDED", "DOCUMENT", id, clientId, details);
         return toDto(doc, client);
     }
 
     @Transactional(readOnly = true)
     public PageResponse<DocumentDto> list(UUID clientId, Document.Status status, DocumentType type, String q,
                                           Pageable pageable) {
-        Specification<Document> spec = (r, query, cb) -> cb.conjunction();
+        Specification<Document> spec = (r, query, cb) -> cb.isTrue(r.get("currentVersion"));
         if (clientId != null) spec = spec.and((r, query, cb) -> cb.equal(r.get("clientId"), clientId));
         if (status != null) spec = spec.and((r, query, cb) -> cb.equal(r.get("status"), status));
         if (type != null) spec = spec.and((r, query, cb) -> cb.equal(r.get("documentType"), type));
@@ -177,6 +212,7 @@ public class DocumentService {
         CurrentUser me = CurrentUser.require();
         Document doc = find(id);
         clients.findOpen(doc.getClientId());
+        if (!doc.isCurrentVersion()) throw ApiException.conflict("NOT_CURRENT", "A newer version of this document exists. Review that one.");
         if (!Document.Status.AWAITING_REVIEW.contains(doc.getStatus())) {
             throw ApiException.conflict("INVALID_TRANSITION", "Only documents awaiting review can be "
                     + (approve ? "approved" : "rejected"));
@@ -222,7 +258,7 @@ public class DocumentService {
     private DocumentDto toDto(Document d, Client knownClient) {
         Client client = knownClient != null ? knownClient : clientRepository.findById(d.getClientId()).orElse(null);
         CurrentUser me = CurrentUser.orNull();
-        boolean canReview = me != null && me.has("DOCUMENT_REVIEW") && !me.id().equals(d.getUploadedBy())
+        boolean canReview = me != null && d.isCurrentVersion() && me.has("DOCUMENT_REVIEW") && !me.id().equals(d.getUploadedBy())
                 && Document.Status.AWAITING_REVIEW.contains(d.getStatus());
         return new DocumentDto(d.getId(), d.getClientId(), client == null ? null : client.getClientCode(),
                 client == null ? null : client.getDisplayName(), d.getDocumentType(), d.getOriginalFilename(),
@@ -230,7 +266,7 @@ public class DocumentService {
                 d.getScanStatus(), d.getDuplicateOfId(), UserRef.of(users.findById(d.getUploadedBy()).orElse(null)),
                 d.getUploadedAt(),
                 d.getReviewedBy() == null ? null : UserRef.of(users.findById(d.getReviewedBy()).orElse(null)),
-                d.getReviewedAt(), d.getReviewComment(), d.getVersion(), canReview);
+                d.getReviewedAt(), d.getReviewComment(), d.getVersion(), canReview, d.getVersionNo(), d.isCurrentVersion());
     }
 
     static String validateFinancialYear(String fy) {

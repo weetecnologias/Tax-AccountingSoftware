@@ -15,15 +15,17 @@ public interface DocumentRepository extends JpaRepository<Document, UUID>, JpaSp
 
     Optional<Document> findFirstByClientIdAndSha256OrderByUploadedAtAsc(UUID clientId, String sha256);
 
-    long countByClientId(UUID clientId);
+    List<Document> findByGroupIdOrderByVersionNoDesc(UUID groupId);
 
-    long countByClientIdAndStatusIn(UUID clientId, Collection<Document.Status> statuses);
+    long countByClientIdAndCurrentVersionTrue(UUID clientId);
 
-    long countByStatusIn(Collection<Document.Status> statuses);
+    long countByClientIdAndCurrentVersionTrueAndStatusIn(UUID clientId, Collection<Document.Status> statuses);
+
+    long countByCurrentVersionTrueAndStatusIn(Collection<Document.Status> statuses);
 
     long countByUploadedAtGreaterThanEqual(Instant since);
 
-    @Query("select d.status, count(d) from Document d group by d.status")
+    @Query("select d.status, count(d) from Document d where d.currentVersion group by d.status")
     List<Object[]> countByStatusGrouped();
 
     @Query(value = """

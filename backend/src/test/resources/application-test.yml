@@ -5,6 +5,9 @@ spring:
 taxpilot:
   jobs:
     poll-ms: 200
+  ocr:
+    command: java src/test/resources/ocr/FakeOcr.java
+    timeout: 30s
   bank:
     background-rows: 60
   security:

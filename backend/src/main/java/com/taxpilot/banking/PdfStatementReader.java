@@ -1,6 +1,5 @@
 package com.taxpilot.banking;
 
-import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
@@ -8,12 +7,9 @@ import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.pdmodel.PDDocument;
-import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
-import org.apache.pdfbox.text.PDFTextStripper;
 
 import com.taxpilot.common.ApiException;
+import com.taxpilot.documents.TextReader;
 
 /**
  * Turns a text PDF statement into rows. A transaction starts with a date and ends with an amount and the running balance;
@@ -29,19 +25,8 @@ final class PdfStatementReader {
     private PdfStatementReader() {
     }
 
-    static List<List<String>> read(byte[] data) {
-        String text;
-        try (PDDocument pdf = Loader.loadPDF(data)) {
-            PDFTextStripper s = new PDFTextStripper();
-            s.setSortByPosition(true);
-            text = s.getText(pdf);
-        } catch (InvalidPasswordException e) {
-            throw ApiException.field("file", "This PDF needs a password. Save a copy without the password and upload that.");
-        } catch (IOException e) {
-            throw ApiException.field("file", "The PDF could not be read");
-        }
-        if (text.isBlank()) throw ApiException.field("file", "This PDF is a scanned picture without text. Download the statement as CSV or Excel from net banking.");
-        return rows(text);
+    static List<List<String>> read(byte[] data, TextReader texts) {
+        return rows(texts.read(data, "application/pdf").text());
     }
 
     static List<List<String>> rows(String text) {

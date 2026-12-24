@@ -70,6 +70,16 @@ public class Document extends com.taxpilot.common.InsertOnly {
     @Column(name = "duplicate_of_id", updatable = false)
     private UUID duplicateOfId;
 
+    /** All versions of one document share this id, which is the id of the first. */
+    @Column(name = "group_id", nullable = false, updatable = false)
+    private UUID groupId;
+
+    @Column(name = "version_no", nullable = false, updatable = false)
+    private int versionNo = 1;
+
+    @Column(name = "current_version", nullable = false)
+    private boolean currentVersion = true;
+
     @Column(name = "uploaded_by", nullable = false, updatable = false)
     private UUID uploadedBy;
 
@@ -112,6 +122,14 @@ public class Document extends com.taxpilot.common.InsertOnly {
         this.uploadedBy = uploadedBy;
         this.uploadedAt = Instant.now();
         this.updatedAt = this.uploadedAt;
+        this.groupId = id;
+    }
+
+    /** Makes this the next version of {@code old}, which stays stored but is no longer the one in use. */
+    void replaces(Document old) {
+        groupId = old.groupId;
+        versionNo = old.versionNo + 1;
+        old.currentVersion = false;
     }
 
     @PreUpdate
@@ -147,5 +165,8 @@ public class Document extends com.taxpilot.common.InsertOnly {
     public UUID getReviewedBy() { return reviewedBy; }
     public Instant getReviewedAt() { return reviewedAt; }
     public String getReviewComment() { return reviewComment; }
+    public UUID getGroupId() { return groupId; }
+    public int getVersionNo() { return versionNo; }
+    public boolean isCurrentVersion() { return currentVersion; }
     public long getVersion() { return version; }
 }

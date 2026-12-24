@@ -52,6 +52,19 @@ public class DocumentController {
         return service.upload(clientId, documentType, financialYear, file);
     }
 
+    @PostMapping(path = "/documents/{id}/versions", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasAuthority('DOCUMENT_UPLOAD')")
+    public DocumentDto newVersion(@PathVariable UUID id, @RequestPart("file") MultipartFile file) {
+        return service.newVersion(id, file);
+    }
+
+    @GetMapping("/documents/{id}/versions")
+    @PreAuthorize("hasAuthority('DOCUMENT_READ')")
+    public java.util.List<DocumentDto> versions(@PathVariable UUID id) {
+        return service.versions(id);
+    }
+
     @GetMapping("/documents")
     @PreAuthorize("hasAuthority('DOCUMENT_READ')")
     public PageResponse<DocumentDto> list(@RequestParam(required = false) UUID clientId,

@@ -31,6 +31,7 @@ import org.apache.poi.ss.usermodel.Workbook;
 import org.apache.poi.ss.usermodel.WorkbookFactory;
 
 import com.taxpilot.common.ApiException;
+import com.taxpilot.documents.TextReader;
 
 /**
  * Turns a bank statement export (CSV, XLS, XLSX) into normalised rows.
@@ -126,12 +127,12 @@ public final class BankStatementParser {
 
     // ---------------------------------------------------------------- entry point
 
-    public static Result parse(String filename, byte[] data) {
-        return interpret(table(filename, data));
+    static Result parse(String filename, byte[] data, TextReader texts) {
+        return interpret(table(filename, data, texts));
     }
 
     /** The file as rows of text cells, before any meaning is given to them. */
-    static List<List<String>> table(String filename, byte[] data) {
+    static List<List<String>> table(String filename, byte[] data, TextReader texts) {
         String ext = filename == null ? "" : filename.toLowerCase(Locale.ROOT);
         List<List<String>> table;
         if (ext.endsWith(".xlsx") || ext.endsWith(".xls")) {
@@ -140,7 +141,7 @@ public final class BankStatementParser {
             table = readCsv(decode(data));
             if (table.size() > MAX_ROWS) throw ApiException.field("file", "The file has more than " + MAX_ROWS + " rows. Split the statement by period.");
         } else if (ext.endsWith(".pdf")) {
-            table = PdfStatementReader.read(data);
+            table = PdfStatementReader.read(data, texts);
         } else {
             throw ApiException.field("file", "Upload the statement as CSV, XLS, XLSX or PDF");
         }
@@ -333,7 +334,7 @@ public final class BankStatementParser {
         return null;
     }
 
-    static LocalDate parseDate(String raw) {
+    public static LocalDate parseDate(String raw) {
         if (raw == null || raw.isBlank()) return null;
         String s = raw.trim();
         int space = s.indexOf(' ');

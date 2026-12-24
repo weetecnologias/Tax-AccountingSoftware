@@ -17,10 +17,10 @@ public class DocumentQueries {
     }
 
     public long countForClient(UUID clientId) {
-        return documents.countByClientId(clientId);
+        return documents.countByClientIdAndCurrentVersionTrue(clientId);
     }
 
     public long countAwaitingReview(UUID clientId) {
-        return documents.countByClientIdAndStatusIn(clientId, Document.Status.AWAITING_REVIEW);
+        return documents.countByClientIdAndCurrentVersionTrueAndStatusIn(clientId, Document.Status.AWAITING_REVIEW);
     }
 }

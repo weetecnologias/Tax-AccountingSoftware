@@ -1,10 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, Check, Download, Upload, X } from "lucide-react";
+import { Archive, Check, Download, History, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { ConfirmDialog, EmptyState, LoadingRows, StatusBadge } from "@/components/common";
 import { Button, Dialog, Field, Input, Select, Table, Td, Th } from "@/components/ui";
+import { attempt, FormDialog } from "@/components/form-dialog";
 import { labelOf, useDocumentTypes } from "@/hooks/useReference";
 import { ApiError, api, downloadFile, qs } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -135,6 +136,27 @@ export function UploadDialog({ open, onOpenChange, fixedClient }: {
   );
 }
 
+function VersionsDialog({ doc, onClose }: { doc: DocumentItem; onClose: () => void }) {
+  const { can } = useAuth();
+  const queryClient = useQueryClient();
+  const [adding, setAdding] = useState(false);
+  const q = useQuery({ queryKey: ["documents", doc.id, "versions"], queryFn: () => api.get<DocumentItem[]>(`/documents/${doc.id}/versions`) });
+  if (adding) return <FormDialog title="Upload a new version" description="The earlier file stays stored. The new one is reviewed again." submitLabel="Upload" fields={[{ name: "file", label: "File", type: "file", required: true, accept: ACCEPT }]} onClose={onClose}
+    onSubmit={async (_, files) => { const fd = new FormData(); fd.append("file", files.file!); await api.post(`/documents/${doc.id}/versions`, fd); await queryClient.invalidateQueries({ queryKey: ["documents"] }); await queryClient.invalidateQueries({ queryKey: ["client", doc.clientId] }); toast.success("New version stored"); }} />;
+  return (
+    <Dialog open wide onOpenChange={(o) => !o && onClose()} title="Versions" description={doc.originalFilename}
+      footer={<><Button variant="secondary" onClick={onClose}>Close</Button>{can("DOCUMENT_UPLOAD") && doc.status !== "ARCHIVED" && <Button onClick={() => setAdding(true)}><Upload className="h-4 w-4" /> New version</Button>}</>}>
+      <Table>
+        <thead><tr><Th>Version</Th><Th>File</Th><Th>Status</Th><Th>Uploaded</Th><Th /></tr></thead>
+        <tbody>{!q.data ? <LoadingRows cols={5} rows={2} /> : q.data.map((v) => (
+          <tr key={v.id}><Td>{v.versionNo}{v.current ? " (in use)" : ""}</Td><Td className="max-w-60 truncate">{v.originalFilename}</Td><Td><StatusBadge status={v.status} /></Td>
+            <Td>{formatDateTime(v.uploadedAt)}<p className="text-xs text-muted">{v.uploadedBy?.fullName}</p></Td>
+            <Td className="text-right"><Button variant="ghost" size="icon" aria-label={`Download version ${v.versionNo}`} onClick={() => attempt(() => downloadFile(`/documents/${v.id}/download`, v.originalFilename))}><Download className="h-4 w-4" /></Button></Td></tr>))}</tbody>
+      </Table>
+    </Dialog>
+  );
+}
+
 type ReviewAction = { doc: DocumentItem; kind: "approve" | "reject" | "archive" } | null;
 
 export function DocumentsTable({ query, showClient = true }: {
@@ -145,6 +167,7 @@ export function DocumentsTable({ query, showClient = true }: {
   const queryClient = useQueryClient();
   const docTypes = useDocumentTypes();
   const [action, setAction] = useState<ReviewAction>(null);
+  const [versions, setVersions] = useState<DocumentItem | null>(null);
 
   const act = async (comment: string) => {
     if (!action) return;
@@ -184,7 +207,7 @@ export function DocumentsTable({ query, showClient = true }: {
             <tr key={d.id}>
               <Td>
                 <p className="max-w-64 truncate font-medium" title={d.originalFilename}>{d.originalFilename}</p>
-                <p className="text-xs text-muted">{formatBytes(d.sizeBytes)}{d.financialYear ? ` · FY ${d.financialYear}` : ""}</p>
+                <p className="text-xs text-muted">{d.versionNo > 1 ? `Version ${d.versionNo} · ` : ""}{formatBytes(d.sizeBytes)}{d.financialYear ? ` · FY ${d.financialYear}` : ""}</p>
                 {d.reviewComment && <p className="mt-0.5 text-xs text-muted italic">“{d.reviewComment}”</p>}
               </Td>
               {showClient && (
@@ -206,6 +229,7 @@ export function DocumentsTable({ query, showClient = true }: {
                     onClick={() => download(d)}>
                     <Download className="h-4 w-4" />
                   </Button>
+                  <Button variant="ghost" size="icon" aria-label={`Versions of ${d.originalFilename}`} title="Versions" onClick={() => setVersions(d)}><History className="h-4 w-4" /></Button>
                   {d.canReview && (
                     <>
                       <Button variant="ghost" size="icon" aria-label="Approve" title="Approve"
@@ -233,6 +257,7 @@ export function DocumentsTable({ query, showClient = true }: {
       {query.data && query.data.items.length === 0 && (
         <EmptyState title="No documents" description="Uploaded documents will appear here." />
       )}
+      {versions && <VersionsDialog doc={versions} onClose={() => setVersions(null)} />}
       <ConfirmDialog
         open={!!action}
         onOpenChange={(o) => !o && setAction(null)}

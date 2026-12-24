@@ -13,6 +13,7 @@ import { api, qs } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, humanize, MONTHS } from "@/lib/utils";
 import type { AuditEntry, ClientDetail, ClientStatus, DocumentItem, Page, StatusHistoryEntry } from "@/types/api";
+import { KycTab } from "./tabs/KycTab";
 import { PortalTab } from "./tabs/PortalTab";
 import { BankAccountsTab } from "./tabs/BankAccountsTab";
 import { ContactsTab } from "./tabs/ContactsTab";
@@ -142,6 +143,7 @@ export function ClientDetailPage() {
           <TabsTrigger value="contacts">Contacts &amp; addresses</TabsTrigger>
           <TabsTrigger value="banks">Bank accounts</TabsTrigger>
           {can("DOCUMENT_READ") && <TabsTrigger value="documents">Documents ({c.counts.documents})</TabsTrigger>}
+          {can("DOCUMENT_READ") && <TabsTrigger value="kyc">Identity papers</TabsTrigger>}
           <TabsTrigger value="portal">Client portal</TabsTrigger>
           {can("AUDIT_READ") && <TabsTrigger value="audit">Audit trail</TabsTrigger>}
         </TabsList>
@@ -211,6 +213,7 @@ export function ClientDetailPage() {
             </Card>
           </TabsContent>
         )}
+        {can("DOCUMENT_READ") && <TabsContent value="kyc" className="mt-5"><KycTab clientId={id} editable={editable || (!closed && can("DOCUMENT_UPLOAD"))} /></TabsContent>}
         <TabsContent value="portal" className="mt-5"><PortalTab clientId={id} closed={closed} /></TabsContent>
         {can("AUDIT_READ") && (
           <TabsContent value="audit" className="mt-5">
