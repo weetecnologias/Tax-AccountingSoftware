@@ -200,7 +200,7 @@ public class PortalService {
         return new Home((String) n.get("display_name"), (String) n.get("name"), requests(client), shares(client, true),
                 jdbc.query("select d.* from documents d join users u on u.id=d.uploaded_by where d.client_id=? and u.client_id=d.client_id order by d.uploaded_at desc limit 200", (rs, i) -> new OwnDocument(rs.getObject("id", UUID.class),
                         rs.getString("original_filename"), rs.getString("document_type"), rs.getString("status"), rs.getTimestamp("uploaded_at").toInstant(), rs.getString("review_comment")), client),
-                jdbc.query("select title, due_date from work_items where client_id=? and kind='COMPLIANCE' and status in ('PENDING','IN_PROGRESS','REVIEW') and due_date <= current_date + 60 order by due_date limit 20",
+                jdbc.query("select title, due_date from work_items where client_id=? and kind='COMPLIANCE' and status in ('PENDING','IN_PROGRESS','REVIEW') and due_date between current_date and current_date + 60 order by due_date limit 20",
                         (rs, i) -> new DueDate(rs.getString(1), rs.getObject(2, LocalDate.class)), client));
     }
 

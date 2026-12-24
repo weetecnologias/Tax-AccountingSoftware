@@ -33,6 +33,7 @@ class PortalIT extends AccountingTestSupport {
     private String portalLogin(String client) throws Exception {
         String email = "client" + System.nanoTime() + "@test.local";
         send("/api/v1/client-access/" + client + "/logins", accountant.token(), Map.of("email", email, "fullName", "Owner", "temporaryPassword", "TempPassword123"), 201);
+        assertThat(getJson("/api/v1/users/assignable", accountant.token()).valueStream().map(u -> u.get("fullName").asString())).isNotEmpty().doesNotContain("Owner");
         return send("/api/v1/auth/change-password", login(email, "TempPassword123"), Map.of("currentPassword", "TempPassword123", "newPassword", USER_PASSWORD), 200).get("accessToken").asString();
     }
 

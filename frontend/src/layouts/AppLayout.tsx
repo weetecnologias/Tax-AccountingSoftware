@@ -1,6 +1,7 @@
 import { BookOpen, Building2, CalendarClock, FileText, KeyRound, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Scale, ScrollText, Settings, Sparkles, Users2, X } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { PageBoundary } from "@/components/page-boundary";
 import { NotificationBell } from "@/components/notification-bell";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -13,7 +14,7 @@ const NAV = [
   { to: "/accounting", label: "Accounting", icon: BookOpen, permission: "ACCOUNTING_READ" },
   { to: "/tax", label: "GST & Income Tax", icon: ReceiptIndianRupee, permission: "TAX_READ" },
   { to: "/compliance", label: "Compliance & Tasks", icon: CalendarClock, permission: "WORK_READ" },
-  { to: "/tax-rules", label: "Tax Rules", icon: Scale, permission: "DASHBOARD_READ" },
+  { to: "/tax-rules", label: "Tax Rules", icon: Scale, permission: ["DASHBOARD_READ", "TAX_RULES_WRITE", "TAX_RULES_APPROVE"] },
   { to: "/assistant", label: "Assistant", icon: Sparkles, permission: "ACCOUNTING_READ" },
   { to: "/firms", label: "CA Firms", icon: Building2, permission: "PLATFORM_FIRMS" },
   { to: "/audit", label: "Audit Log", icon: ScrollText, permission: "AUDIT_READ" },
@@ -25,7 +26,7 @@ export function AppLayout() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
-  const items = NAV.filter((n) => can(n.permission));
+  const items = NAV.filter((n) => [n.permission].flat().some(can));
 
   const sidebar = (
     <nav aria-label="Main" className="flex h-full flex-col bg-primary text-white">
@@ -106,7 +107,7 @@ export function AppLayout() {
         <NotificationBell className="ml-auto" />
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-        <Outlet />
+        <PageBoundary><Outlet /></PageBoundary>
       </main>
     </div>
   );

@@ -213,7 +213,7 @@ public class ItemService {
         });
         String amount = Money.str(diff.abs());
         boolean more = diff.signum() > 0;
-        return journals.create(new JournalRequest(clientId, asOf, JournalEntry.Type.GENERAL, "Stock on hand at " + asOf + " as per item register", "STOCK-" + asOf,
+        return journals.create(new JournalRequest(clientId, asOf, JournalEntry.Type.GENERAL, "Stock on hand at " + asOf.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", java.util.Locale.ENGLISH)) + " as per item register", "STOCK-" + asOf,
                 List.of(new JournalLineRequest(inventory, more ? amount : null, more ? null : amount, "Stock on hand"), new JournalLineRequest(change, more ? null : amount, more ? amount : null, "Change in stock")), null), null).journal().id();
     }
 

@@ -81,6 +81,12 @@ class DirectTaxWorkflowIT extends AccountingTestSupport {
         send(post("/api/v1/returns/" + dep.get("id").asString() + "/reopen"), partner.token(), Map.of("reason", "Check lives"), 200);
         assertThat(db.queryForObject("select status from journal_entries where client_id=?::uuid and reference='DEP-2027-03-31'", String.class, clientId)).isEqualTo("CANCELLED");
 
+        // only depreciation so far: the business loss reduces the interest income of the same year
+        JsonNode loss = prepare("INCOME_TAX", "2026-04-01", "2027-03-31", Map.of("otherInterest", "100000"));
+        assertThat(figure(loss, "Total income")).isEqualTo("57500.00");
+        assertThat(loss.get("data").get("warnings").toString()).contains("Rs. 42500.00 is set off").contains("Rs. 0.00 is left to carry forward");
+        assertThat(figure(prepare("INCOME_TAX", "2026-04-01", "2027-03-31", Map.of("otherInterest", "10000")), "Total income")).isEqualTo("0.00");
+
         postJournal("2026-06-01", "Sales for the quarter", "S1", new Object[]{"1121", "1000000", null}, new Object[]{"4110", null, "1000000"});
         postJournal("2026-06-02", "Rent", "R1", new Object[]{"5510", "200000", null}, new Object[]{"1121", null, "200000"});
         JsonNode tax = prepare("INCOME_TAX", "2026-04-01", "2027-03-31", Map.of("tdsCredit", "150000"));

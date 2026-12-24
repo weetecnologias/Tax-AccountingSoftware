@@ -7,7 +7,7 @@ import { ConfirmDialog, ErrorState, LoadingRows, PageHeader, StatusBadge } from 
 import { Badge, Button, Card, Table, Td, Th } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 
 type Firm = {
   id: string; name: string; status: "ACTIVE" | "SUSPENDED"; platform: boolean; contactEmail: string; contactPhone: string | null; maxUsers: number; maxClients: number;
@@ -43,16 +43,15 @@ export function FirmsPage() {
       <Card>
         {firms.isError ? <ErrorState error={firms.error} onRetry={() => firms.refetch()} /> : (
           <Table>
-            <thead><tr><Th>Firm</Th><Th>Status</Th><Th className="text-right">Staff</Th><Th className="text-right">Clients</Th><Th>Last sign-in</Th><Th>Since</Th><Th /></tr></thead>
+            <thead><tr><Th>Firm</Th><Th>Status</Th><Th className="text-right">Staff</Th><Th className="text-right">Clients</Th><Th>Last sign-in</Th><Th /></tr></thead>
             <tbody>
-              {firms.isPending ? <LoadingRows cols={7} /> : firms.data.map((x) => (
+              {firms.isPending ? <LoadingRows cols={6} /> : firms.data.map((x) => (
                 <tr key={x.id}>
                   <Td><p className="flex items-center gap-2 font-medium"><Building2 className="h-4 w-4 text-emerald" aria-hidden />{x.name}{x.platform && <Badge tone="info">Platform</Badge>}</p><p className="text-xs text-muted">{x.contactEmail}</p></Td>
                   <Td><StatusBadge status={x.status} />{x.suspendedReason && <p className="mt-1 max-w-48 text-xs text-muted">{x.suspendedReason}</p>}</Td>
                   <Td className="text-right tabular-nums">{x.activeUsers} / {x.maxUsers}</Td>
                   <Td className="text-right tabular-nums">{x.clients} / {x.maxClients}</Td>
-                  <Td className="text-muted">{formatDateTime(x.lastLoginAt)}</Td>
-                  <Td className="text-muted">{formatDate(x.createdAt)}</Td>
+                  <Td className="whitespace-nowrap text-muted">{formatDate(x.lastLoginAt)}</Td>
                   <Td className="space-x-1 text-right whitespace-nowrap">
                     <Button size="sm" variant="ghost" onClick={() => setDialog({ kind: "edit", firm: x })}>Edit</Button>
                     {!x.platform && <>

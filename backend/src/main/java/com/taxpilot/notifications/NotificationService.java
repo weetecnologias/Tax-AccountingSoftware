@@ -94,8 +94,8 @@ public class NotificationService {
                 select r.name, v.effective_from, v.change_note, v.legal_reference from tax_rule_versions v
                 join tax_rules r on r.id = v.rule_id where v.id = ?""", rs -> {
             String note = rs.getString("change_note");
-            toEveryone("RULE_CHANGE", "WARNING", "Rule changed from " + rs.getDate("effective_from").toLocalDate() + ": " + rs.getString("name"),
-                    (note == null ? "" : note + " ") + "Reference: " + rs.getString("legal_reference"),
+            toEveryone("RULE_CHANGE", "WARNING", "Rule changed from " + rs.getDate("effective_from").toLocalDate().format(java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)) + ": " + rs.getString("name"),
+                    (note == null ? "" : note + ". ") + "Reference: " + rs.getString("legal_reference"),
                     "/tax-rules/" + e.ruleId(), "rule:" + e.versionId());
         }, e.versionId());
     }

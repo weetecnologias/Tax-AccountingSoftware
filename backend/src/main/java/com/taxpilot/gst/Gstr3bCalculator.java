@@ -177,7 +177,7 @@ public class Gstr3bCalculator implements FilingCalculator {
             String cap = nilReturn ? "capNil" : turnover == null || turnover.compareTo(new BigDecimal("50000000")) > 0 ? "capAbove5Cr" : turnover.compareTo(new BigDecimal("15000000")) > 0 ? "capUpTo5Cr" : "capUpTo1_5Cr";
             lateFee = fee.num(nilReturn ? "perDayNil" : "perDay").multiply(BigDecimal.valueOf(days)).min(fee.num(cap)).setScale(2);
         } else if (LocalDate.now().isAfter(dueDate) && s.text("filingDate").isEmpty()) {
-            r.warnings().add("The due date " + dueDate + " has passed. Enter the planned filing date to compute interest and late fee.");
+            r.warnings().add("The due date " + dueDate.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", java.util.Locale.ENGLISH)) + " has passed. Enter the planned filing date to compute interest and late fee.");
         }
         r.section("Interest and late fee", "Due date|#Days late|#Interest|#Late fee (CGST + SGST)", List.of(List.of(dueDate.toString(), String.valueOf(days), Money.str(interestAmt), Money.str(lateFee))), null);
         r.section("Credit balance", "Head|#Opening|#Added|#Closing", List.of(

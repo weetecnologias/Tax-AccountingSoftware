@@ -113,10 +113,8 @@ public class IncomeTaxCalculator implements FilingCalculator {
         }
         BigDecimal bfLoss = s.amount("broughtForwardBusinessLoss").min(business.max(ZERO));
         BigDecimal businessNet = business.subtract(bfLoss);
-        if (businessNet.signum() < 0) {
-            r.warnings().add("Business loss of Rs. " + Money.str(businessNet.negate()) + " is carried forward here. Set-off against other heads (except salary) must be entered as another amount allowed.");
-            businessNet = ZERO;
-        }
+        // A loss of this year is set off against the other normal-rate income except salary; the rest is carried forward.
+        BigDecimal loss = businessNet.min(ZERO).negate(), profit = businessNet.max(ZERO);
         Special sp = new Special(gain(s, r, "stcgEquity"), gain(s, r, "ltcgEquity"), gain(s, r, "ltcgOther"));
         BigDecimal stcgOther = gain(s, r, "stcgOther");
         BigDecimal interest = s.amount("savingsInterest").add(s.amount("otherInterest")), other = interest.add(s.amount("dividend")).add(s.amount("otherIncome"));
@@ -138,6 +136,7 @@ public class IncomeTaxCalculator implements FilingCalculator {
                 else if (!fresh) house = house.subtract(loan);
                 BigDecimal floor = fresh ? ZERO : rules.resolve("IT.OLD.LIMITS", end).num("homeLoanInterest").negate();
                 house = house.max(floor);
+                businessNet = loss.signum() == 0 ? profit : loss.min(house.max(ZERO).add(stcgOther).add(other)).negate();
                 BigDecimal gross = salary.add(house).add(businessNet).add(stcgOther).add(other);
                 BigDecimal ded = fresh ? s.amount("employerNps") : oldDeductions(s, limits, "60".equals(age) || "80".equals(age), interest);
                 gross = gross.max(ZERO);
@@ -147,8 +146,9 @@ public class IncomeTaxCalculator implements FilingCalculator {
                 cols.add(new Column(fresh ? "New regime" : "Old regime", lines(salary, house, businessNet, stcgOther, other, sp, gross, ded, normal, t), ded, t));
             }
         } else {
-            BigDecimal gross = s.amount("rentReceived").subtract(RuleMath.percent(s.amount("rentReceived"), new BigDecimal("30"))).add(businessNet).add(stcgOther).add(other), ded = s.amount("otherDeductions").min(gross.max(ZERO));
-            BigDecimal house = gross.subtract(businessNet).subtract(stcgOther).subtract(other);
+            BigDecimal house = s.amount("rentReceived").subtract(RuleMath.percent(s.amount("rentReceived"), new BigDecimal("30")));
+            businessNet = loss.signum() == 0 ? profit : loss.min(house.add(stcgOther).add(other)).negate();
+            BigDecimal gross = house.add(businessNet).add(stcgOther).add(other), ded = s.amount("otherDeductions").min(gross.max(ZERO));
             BigDecimal normal = TaxEngine.round10(gross.subtract(ded).max(ZERO));
             if (FIRMS.contains(type) || !COMPANIES.contains(type)) {
                 RuleVersion f = rule(r, "IT.FIRM", end);
@@ -170,6 +170,11 @@ public class IncomeTaxCalculator implements FilingCalculator {
         }
         Column chosen = cols.stream().filter(x -> x.name.toUpperCase().startsWith(s.text("regime").isEmpty() ? "?" : s.text("regime"))).findFirst()
                 .orElseGet(() -> cols.stream().reduce((a, b) -> b.tax.payable().compareTo(a.tax.payable()) < 0 ? b : a).orElseThrow());
+        if (loss.signum() > 0) {
+            BigDecimal used = chosen.lines.get(2).negate();
+            r.warnings().add("Business loss of Rs. " + Money.str(loss) + ": Rs. " + Money.str(used) + " is set off against other income of the year except salary, and Rs. " + Money.str(loss.subtract(used))
+                    + " is left to carry forward. It is not set off against gains taxed at special rates.");
+        }
         List<List<String>> table = new ArrayList<>();
         for (int i = 0; i < labels.length; i++) {
             List<String> row = new ArrayList<>(List.of(labels[i]));

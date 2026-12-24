@@ -167,7 +167,7 @@ public class UserService {
     @Transactional(readOnly = true)
     public List<UserDtos.UserRef> activeUsersWith(String permission) {
         return users.findAll().stream()
-                .filter(u -> u.isActive() && (permission == null || u.permissionCodes().contains(permission)))
+                .filter(u -> u.isActive() && u.getClientId() == null && (permission == null || u.permissionCodes().contains(permission)))
                 .sorted((a, b) -> a.getFullName().compareToIgnoreCase(b.getFullName()))
                 .map(UserDtos.UserRef::of)
                 .toList();

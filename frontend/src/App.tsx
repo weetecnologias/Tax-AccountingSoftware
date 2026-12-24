@@ -14,6 +14,7 @@ import { ClientDetailPage } from "@/pages/clients/ClientDetailPage";
 import { ClientFormPage } from "@/pages/clients/ClientFormPage";
 import { ClientsPage } from "@/pages/clients/ClientsPage";
 import { DashboardPage } from "@/pages/dashboard/DashboardPage";
+import { PageBoundary } from "@/components/page-boundary";
 import { AssistantPage } from "@/pages/assistant/AssistantPage";
 import { DocumentsPage } from "@/pages/documents/DocumentsPage";
 import { FirmsPage } from "@/pages/platform/FirmsPage";
@@ -43,17 +44,26 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-function RequirePermission({ permission, children }: { permission: string; children: ReactNode }) {
+/** Any one of the listed permissions opens the page. */
+function RequirePermission({ permission, children }: { permission: string | string[]; children: ReactNode }) {
   const { can } = useAuth();
-  if (!can(permission)) {
+  if (![permission].flat().some(can)) {
     return <EmptyState title="No access" description="You do not have permission to view this page." />;
   }
   return <>{children}</>;
 }
 
+const RULES = ["DASHBOARD_READ", "TAX_RULES_WRITE", "TAX_RULES_APPROVE"];
+
+/** A tax expert may hold only the rulebook permissions, so their first page is the rulebook. */
+function Home() {
+  const { can } = useAuth();
+  return !can("DASHBOARD_READ") && RULES.some(can) ? <Navigate to="/tax-rules" replace /> : <RequirePermission permission="DASHBOARD_READ"><DashboardPage /></RequirePermission>;
+}
+
 /** A client login has one page of its own; none of the firm's pages exist for it. */
 function Shell() {
-  return useAuth().can("PORTAL_ACCESS") ? <PortalPage /> : <AppLayout />;
+  return useAuth().can("PORTAL_ACCESS") ? <PageBoundary><PortalPage /></PageBoundary> : <AppLayout />;
 }
 
 export function App() {
@@ -62,7 +72,7 @@ export function App() {
       <Route path="/login" element={<LoginPage />} />
       <Route path="/change-password" element={<RequireAuth><ChangePasswordPage /></RequireAuth>} />
       <Route element={<RequireAuth><Shell /></RequireAuth>}>
-        <Route index element={<RequirePermission permission="DASHBOARD_READ"><DashboardPage /></RequirePermission>} />
+        <Route index element={<Home />} />
         <Route path="clients" element={<RequirePermission permission="CLIENT_READ"><ClientsPage /></RequirePermission>} />
         <Route path="clients/new" element={<RequirePermission permission="CLIENT_WRITE"><ClientFormPage /></RequirePermission>} />
         <Route path="clients/:id" element={<RequirePermission permission="CLIENT_READ"><ClientDetailPage /></RequirePermission>} />
@@ -78,8 +88,8 @@ export function App() {
         <Route path="tax" element={<RequirePermission permission="TAX_READ"><TaxPage /></RequirePermission>} />
         <Route path="returns/:id" element={<RequirePermission permission="TAX_READ"><ReturnPage /></RequirePermission>} />
         <Route path="notices/:id" element={<RequirePermission permission="TAX_READ"><NoticePage /></RequirePermission>} />
-        <Route path="tax-rules" element={<RequirePermission permission="DASHBOARD_READ"><TaxRulesPage /></RequirePermission>} />
-        <Route path="tax-rules/:id" element={<RequirePermission permission="DASHBOARD_READ"><TaxRulePage /></RequirePermission>} />
+        <Route path="tax-rules" element={<RequirePermission permission={RULES}><TaxRulesPage /></RequirePermission>} />
+        <Route path="tax-rules/:id" element={<RequirePermission permission={RULES}><TaxRulePage /></RequirePermission>} />
         <Route path="assistant" element={<RequirePermission permission="ACCOUNTING_READ"><AssistantPage /></RequirePermission>} />
         <Route path="firms" element={<RequirePermission permission="PLATFORM_FIRMS"><FirmsPage /></RequirePermission>} />
         <Route path="audit" element={<RequirePermission permission="AUDIT_READ"><AuditLogPage /></RequirePermission>} />
