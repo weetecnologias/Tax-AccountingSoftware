@@ -118,7 +118,7 @@ public class JournalService {
         }
         JournalEntry entry = new JournalEntry(req.clientId(), me.id(), type, null, key);
         apply(entry, req);
-        journals.save(entry);
+        journals.saveAndFlush(entry); // callers may reference the journal with plain SQL in the same transaction
         audit.record("JOURNAL_CREATED", "JOURNAL_ENTRY", entry.getId(), entry.getClientId(), summary(entry));
         return new CreateResult(toDetail(entry), true);
     }
