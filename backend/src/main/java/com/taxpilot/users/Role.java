@@ -2,8 +2,10 @@ package com.taxpilot.users;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 import com.taxpilot.common.BaseEntity;
+import com.taxpilot.common.Organisations;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -19,8 +21,13 @@ import jakarta.persistence.Version;
 public class Role extends BaseEntity {
 
     public static final String ADMIN = "ADMIN";
+    public static final String PLATFORM_ADMIN = "PLATFORM_ADMIN";
 
-    @Column(nullable = false, unique = true)
+    /** Null for shared system roles, which are read-only. */
+    @Column(name = "organisation_id", updatable = false)
+    private UUID organisationId;
+
+    @Column(nullable = false)
     private String code;
 
     @Column(nullable = false)
@@ -48,6 +55,12 @@ public class Role extends BaseEntity {
         this.name = name;
         this.description = description;
         this.systemRole = false;
+        this.organisationId = Organisations.current();
+    }
+
+    /** Roles that grant platform permissions can only be held by the platform operator's staff. */
+    public boolean isPlatformOnly() {
+        return permissions.stream().anyMatch(p -> p.getModule().equals(Permission.PLATFORM_MODULE));
     }
 
     public String getCode() { return code; }

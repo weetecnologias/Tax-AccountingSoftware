@@ -35,7 +35,7 @@ public class SessionValidationFilter extends OncePerRequestFilter {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         if (auth instanceof JwtAuthenticationToken jwt) {
             String sid = jwt.getToken().getClaimAsString(TokenService.CLAIM_SESSION);
-            boolean valid = sid != null && sessions.isSessionActive(UUID.fromString(sid),
+            boolean valid = sid != null && jwt.getToken().getClaimAsString(TokenService.CLAIM_FIRM) != null && sessions.isSessionActive(UUID.fromString(sid),
                     UUID.fromString(jwt.getToken().getSubject()), Instant.now());
             if (!valid) {
                 SecurityContextHolder.clearContext();

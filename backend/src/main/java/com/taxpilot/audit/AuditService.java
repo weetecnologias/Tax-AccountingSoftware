@@ -6,12 +6,14 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.taxpilot.common.PageResponse;
 import com.taxpilot.common.RequestContext;
 import com.taxpilot.security.CurrentUser;
+import com.taxpilot.security.TenantContext;
 
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,8 +26,10 @@ public class AuditService {
 
     private final AuditLogRepository repository;
     private final JsonMapper json;
+    private final JdbcTemplate jdbc;
 
-    public AuditService(AuditLogRepository repository, JsonMapper json) {
+    public AuditService(AuditLogRepository repository, JsonMapper json, JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.repository = repository;
         this.json = json;
     }
@@ -48,7 +52,12 @@ public class AuditService {
     public void recordAs(UUID actorId, String actorEmail, String action, String entityType, UUID entityId,
                          UUID clientId, Map<String, ?> details) {
         String detailJson = details == null || details.isEmpty() ? null : json.writeValueAsString(details);
-        repository.save(new AuditLog(actorId, actorEmail, action, entityType, entityId, clientId, detailJson,
+        UUID org = TenantContext.organisationId();
+        if (org == null && actorId != null) { // sign-in events run before a firm context exists
+            org = jdbc.queryForList("select organisation_id from users where id = ?", UUID.class, actorId).stream()
+                    .findFirst().orElse(null);
+        }
+        repository.save(new AuditLog(org, actorId, actorEmail, action, entityType, entityId, clientId, detailJson,
                 RequestContext.clientIp(), RequestContext.requestId()));
     }
 

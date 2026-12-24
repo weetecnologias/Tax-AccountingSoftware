@@ -54,8 +54,8 @@ public class BootstrapAdmin implements ApplicationRunner {
         User admin = new User(b.adminEmail().trim().toLowerCase(),
                 b.adminName() == null || b.adminName().isBlank() ? "Administrator" : b.adminName(),
                 encoder.encode(b.adminPassword()));
-        Role adminRole = roles.findByCode(Role.ADMIN).orElseThrow();
-        admin.replaceRoles(Set.of(adminRole));
+        admin.replaceRoles(Set.of(roles.findByCodeAndSystemRoleTrue(Role.ADMIN).orElseThrow(),
+                roles.findByCodeAndSystemRoleTrue(Role.PLATFORM_ADMIN).orElseThrow()));
         users.save(admin);
         audit.recordAs(null, "system", "USER_BOOTSTRAPPED", "USER", admin.getId(), null, null);
         log.info("Bootstrap administrator created; password change is required at first login");

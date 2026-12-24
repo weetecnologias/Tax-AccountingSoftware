@@ -13,10 +13,11 @@ public interface UserSessionRepository extends JpaRepository<UserSession, UUID> 
 
     Optional<UserSession> findByRefreshTokenHash(String hash);
 
-    @Query("""
-            select count(s) > 0 from UserSession s, com.taxpilot.users.User u
-            where s.id = :sid and s.userId = :userId and u.id = s.userId
-              and s.revokedAt is null and s.expiresAt > :now and u.active = true
+    @Query(nativeQuery = true, value = """
+            select count(*) > 0 from user_sessions s join users u on u.id = s.user_id
+              join organisations o on o.id = u.organisation_id
+            where s.id = :sid and s.user_id = :userId and s.revoked_at is null and s.expires_at > :now
+              and u.active and o.status = 'ACTIVE'
             """)
     boolean isSessionActive(@Param("sid") UUID sid, @Param("userId") UUID userId, @Param("now") Instant now);
 

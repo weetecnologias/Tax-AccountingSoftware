@@ -11,6 +11,8 @@ import jakarta.persistence.Table;
 @Table(name = "permissions")
 public class Permission {
 
+    public static final String PLATFORM_MODULE = "platform";
+
     @Id
     private UUID id;
 

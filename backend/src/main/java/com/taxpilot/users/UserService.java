@@ -10,6 +10,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,7 +18,9 @@ import com.taxpilot.audit.AuditService;
 import com.taxpilot.auth.UserSessionRepository;
 import com.taxpilot.common.ApiException;
 import com.taxpilot.common.PageResponse;
+import com.taxpilot.common.Organisations;
 import com.taxpilot.security.CurrentUser;
+import com.taxpilot.security.TenantContext;
 import com.taxpilot.users.UserDtos.CreateRoleRequest;
 import com.taxpilot.users.UserDtos.CreateUserRequest;
 import com.taxpilot.users.UserDtos.RoleDto;
@@ -34,9 +37,14 @@ public class UserService {
     private final UserSessionRepository sessions;
     private final PasswordEncoder encoder;
     private final AuditService audit;
+    private final TenantContext tenants;
+    private final JdbcTemplate jdbc;
 
     public UserService(UserRepository users, RoleRepository roles, PermissionRepository permissions,
-                       UserSessionRepository sessions, PasswordEncoder encoder, AuditService audit) {
+                       UserSessionRepository sessions, PasswordEncoder encoder, AuditService audit, TenantContext tenants,
+                       JdbcTemplate jdbc) {
+        this.tenants = tenants;
+        this.jdbc = jdbc;
         this.users = users;
         this.roles = roles;
         this.permissions = permissions;
@@ -66,12 +74,14 @@ public class UserService {
     @Transactional
     public UserDto create(CreateUserRequest req) {
         String email = req.email().trim().toLowerCase();
-        if (users.findByEmailIgnoreCase(email).isPresent()) {
+        // Emails are unique across all firms because they identify the sign-in.
+        if (tenants.asSystem(() -> users.findByEmailIgnoreCase(email).isPresent())) {
             throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "EMAIL_TAKEN",
                     "A user with this email already exists",
                     List.of(new ApiException.FieldError("email", "Email already in use")));
         }
         PasswordPolicy.check("temporaryPassword", req.temporaryPassword());
+        checkUserLimit();
         User user = new User(email, req.fullName().trim(), encoder.encode(req.temporaryPassword()));
         user.replaceRoles(resolveRoles(req.roles()));
         users.save(user);
@@ -102,6 +112,7 @@ public class UserService {
         if (!user.roleCodes().equals(newCodes)) changes.put("roles", newCodes);
 
         user.setFullName(req.fullName().trim());
+        if (req.active() && !user.isActive()) checkUserLimit();
         user.setActive(req.active());
         user.replaceRoles(newRoles);
         if (!req.active()) {
@@ -137,7 +148,8 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public List<RoleDto> roles() {
-        return roles.findAll().stream()
+        boolean platform = isPlatformFirm();
+        return roles.findAll().stream().filter(r -> platform || !r.isPlatformOnly())
                 .sorted((a, b) -> Boolean.compare(b.isSystemRole(), a.isSystemRole()) != 0
                         ? Boolean.compare(b.isSystemRole(), a.isSystemRole())
                         : a.getCode().compareTo(b.getCode()))
@@ -146,7 +158,9 @@ public class UserService {
 
     @Transactional(readOnly = true)
     public List<UserDtos.PermissionDto> permissions() {
+        boolean platform = isPlatformFirm();
         return permissions.findAll().stream()
+                .filter(p -> platform || !p.getModule().equals(Permission.PLATFORM_MODULE))
                 .sorted((a, b) -> (a.getModule() + a.getCode()).compareTo(b.getModule() + b.getCode()))
                 .map(UserDtos.PermissionDto::of).toList();
     }
@@ -167,11 +181,12 @@ public class UserService {
     @Transactional
     public RoleDto updateRole(UUID id, UpdateRoleRequest req) {
         Role role = roles.findById(id).orElseThrow(() -> ApiException.notFound("Role"));
+        if (role.isSystemRole()) {
+            throw ApiException.badRequest("SYSTEM_ROLE", "Built-in roles are shared by all firms and cannot be changed. "
+                    + "Create your own role instead.");
+        }
         checkVersion(role.getVersion(), req.version());
         Set<Permission> perms = resolvePermissions(req.permissions());
-        if (Role.ADMIN.equals(role.getCode()) && perms.size() != permissions.count()) {
-            throw ApiException.badRequest("ADMIN_ROLE_LOCKED", "The ADMIN role must keep every permission");
-        }
         role.setName(req.name().trim());
         role.setDescription(req.description());
         role.replacePermissions(perms);
@@ -184,7 +199,11 @@ public class UserService {
     private Set<Role> resolveRoles(Set<String> codes) {
         Set<Role> result = new HashSet<>();
         for (String code : codes) {
-            result.add(roles.findByCode(code).orElseThrow(() -> ApiException.field("roles", "Unknown role " + code)));
+            Role role = roles.findByCode(code).orElseThrow(() -> ApiException.field("roles", "Unknown role " + code));
+            if (role.isPlatformOnly() && !CurrentUser.require().has("PLATFORM_FIRMS")) {
+                throw ApiException.field("roles", "Unknown role " + code);
+            }
+            result.add(role);
         }
         return result;
     }
@@ -194,7 +213,26 @@ public class UserService {
         if (found.size() != codes.size()) {
             throw ApiException.field("permissions", "One or more permissions are unknown");
         }
+        if (found.stream().anyMatch(p -> p.getModule().equals(Permission.PLATFORM_MODULE))
+                && !CurrentUser.require().has("PLATFORM_FIRMS")) {
+            throw ApiException.field("permissions", "One or more permissions are unknown");
+        }
         return new HashSet<>(found);
+    }
+
+    private boolean isPlatformFirm() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("select is_platform from organisations where id = ?", Boolean.class,
+                Organisations.current()));
+    }
+
+    private void checkUserLimit() {
+        Boolean full = jdbc.queryForObject("""
+                select (select count(*) from users u where u.organisation_id = o.id and u.active) >= o.max_users
+                from organisations o where o.id = ?""", Boolean.class, Organisations.current());
+        if (Boolean.TRUE.equals(full)) {
+            throw ApiException.conflict("USER_LIMIT", "Your firm has reached its user limit. Ask the platform "
+                    + "administrator to raise it, or deactivate a user.");
+        }
     }
 
     static void checkVersion(long current, long supplied) {

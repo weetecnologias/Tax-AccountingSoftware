@@ -155,7 +155,7 @@ public class SettingsService {
     }
 
     private OrganisationSettings load() {
-        return repo.findById(Organisations.DEFAULT_ID).orElseThrow(() -> new IllegalStateException("Settings missing"));
+        return repo.findById(Organisations.current()).orElseThrow(() -> new IllegalStateException("Settings missing"));
     }
 
     private static SettingsDto toDto(OrganisationSettings s) {

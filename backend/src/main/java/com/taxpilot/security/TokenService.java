@@ -20,6 +20,7 @@ public class TokenService {
     public static final String CLAIM_EMAIL = "email";
     public static final String CLAIM_NAME = "name";
     public static final String CLAIM_PERMISSIONS = "perms";
+    public static final String CLAIM_FIRM = "org";
     public static final String CLAIM_SESSION = "sid";
     public static final String CLAIM_PASSWORD_CHANGE = "pwd_change";
 
@@ -42,6 +43,7 @@ public class TokenService {
                 .id(UUID.randomUUID().toString())
                 .claim(CLAIM_EMAIL, user.getEmail())
                 .claim(CLAIM_NAME, user.getFullName())
+                .claim(CLAIM_FIRM, user.getOrganisationId().toString())
                 .claim(CLAIM_SESSION, sessionId.toString())
                 .claim(CLAIM_PASSWORD_CHANGE, user.isMustChangePassword())
                 .claim(CLAIM_PERMISSIONS, user.permissionCodes().stream().toList())

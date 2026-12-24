@@ -47,10 +47,10 @@ public class AuthController {
     }
 
     public record MeResponse(UUID id, String email, String fullName, boolean mustChangePassword, Set<String> roles,
-                             Set<String> permissions) {
-        static MeResponse of(User u) {
+                             Set<String> permissions, UUID firmId, String firmName, boolean platformFirm) {
+        static MeResponse of(User u, AuthService.Firm firm) {
             return new MeResponse(u.getId(), u.getEmail(), u.getFullName(), u.isMustChangePassword(), u.roleCodes(),
-                    u.permissionCodes());
+                    u.permissionCodes(), firm.id(), firm.name(), firm.platform());
         }
     }
 
@@ -87,13 +87,14 @@ public class AuthController {
 
     @GetMapping("/me")
     public MeResponse me() {
-        return MeResponse.of(auth.me());
+        User me = auth.me();
+        return MeResponse.of(me, auth.firm(me));
     }
 
     @PostMapping("/change-password")
     public TokenResponse changePassword(@Valid @RequestBody ChangePasswordRequest request) {
         TokenService.IssuedToken token = auth.changePassword(request.currentPassword(), request.newPassword());
-        return new TokenResponse(token.value(), token.expiresInSeconds(), MeResponse.of(auth.me()));
+        return new TokenResponse(token.value(), token.expiresInSeconds(), me());
     }
 
     private ResponseEntity<TokenResponse> withSession(AuthService.AuthResult result) {
@@ -107,7 +108,7 @@ public class AuthController {
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE, cookie.toString())
                 .body(new TokenResponse(result.accessToken().value(), result.accessToken().expiresInSeconds(),
-                        MeResponse.of(result.user())));
+                        MeResponse.of(result.user(), auth.firm(result.user()))));
     }
 
     private ResponseCookie clearCookie() {

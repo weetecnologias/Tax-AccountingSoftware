@@ -23,7 +23,7 @@ import jakarta.persistence.Version;
 public class User extends BaseEntity {
 
     @Column(name = "organisation_id", nullable = false)
-    private UUID organisationId = Organisations.DEFAULT_ID;
+    private UUID organisationId = Organisations.current();
 
     @Column(nullable = false)
     private String email;
@@ -68,6 +68,11 @@ public class User extends BaseEntity {
         this.email = email;
         this.fullName = fullName;
         this.passwordHash = passwordHash;
+    }
+
+    public User(UUID organisationId, String email, String fullName, String passwordHash) {
+        this(email, fullName, passwordHash);
+        this.organisationId = organisationId;
     }
 
     public Set<String> permissionCodes() {

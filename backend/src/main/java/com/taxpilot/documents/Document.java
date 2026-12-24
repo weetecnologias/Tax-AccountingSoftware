@@ -32,7 +32,7 @@ public class Document {
     private UUID id;
 
     @Column(name = "organisation_id", nullable = false, updatable = false)
-    private UUID organisationId = Organisations.DEFAULT_ID;
+    private UUID organisationId = Organisations.current();
 
     @Column(name = "client_id", nullable = false, updatable = false)
     private UUID clientId;

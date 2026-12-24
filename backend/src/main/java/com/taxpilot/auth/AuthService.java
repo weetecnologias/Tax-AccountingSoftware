@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -42,10 +43,12 @@ public class AuthService {
     private final TaxpilotProperties props;
     private final SecureRandom random = new SecureRandom();
     private final String dummyHash;
+    private final JdbcTemplate jdbc;
 
     public AuthService(UserRepository users, UserSessionRepository sessions, LoginHistoryRepository loginHistory,
                        PasswordEncoder passwordEncoder, TokenService tokens, AuditService audit,
-                       TaxpilotProperties props) {
+                       TaxpilotProperties props, JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.users = users;
         this.sessions = sessions;
         this.loginHistory = loginHistory;
@@ -81,6 +84,11 @@ public class AuthService {
         if (!user.isActive()) {
             passwordEncoder.matches(password, dummyHash);
             recordAttempt(user.getId(), email, false, "INACTIVE");
+            return AuthResult.failed(INVALID_CREDENTIALS);
+        }
+        if (!firm(user).active()) {
+            passwordEncoder.matches(password, dummyHash);
+            recordAttempt(user.getId(), email, false, "FIRM_SUSPENDED");
             return AuthResult.failed(INVALID_CREDENTIALS);
         }
         if (user.isLocked(now)) {
@@ -126,7 +134,7 @@ public class AuthService {
             return AuthResult.failed("Session expired");
         }
         User user = users.findById(session.getUserId()).orElse(null);
-        if (user == null || !user.isActive()) {
+        if (user == null || !user.isActive() || !firm(user).active()) {
             session.revoke();
             return AuthResult.failed("Session ended");
         }
@@ -168,6 +176,16 @@ public class AuthService {
     @Transactional(readOnly = true)
     public User me() {
         return users.findById(CurrentUser.require().id()).orElseThrow(() -> ApiException.notFound("User"));
+    }
+
+    public record Firm(UUID id, String name, boolean active, boolean platform) {
+    }
+
+    @Transactional(readOnly = true)
+    public Firm firm(User user) {
+        return jdbc.queryForObject("select id, name, status, is_platform from organisations where id = ?",
+                (rs, i) -> new Firm(rs.getObject("id", UUID.class), rs.getString("name"),
+                        "ACTIVE".equals(rs.getString("status")), rs.getBoolean("is_platform")), user.getOrganisationId());
     }
 
     private AuthResult openSession(User user) {

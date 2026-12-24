@@ -25,7 +25,7 @@ public class Client extends BaseEntity {
     public enum AccountingMethod { ACCRUAL, CASH }
 
     @Column(name = "organisation_id", nullable = false, updatable = false)
-    private UUID organisationId = Organisations.DEFAULT_ID;
+    private UUID organisationId = Organisations.current();
 
     @Column(name = "client_code", nullable = false, updatable = false)
     private String clientCode;

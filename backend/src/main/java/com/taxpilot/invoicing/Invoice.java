@@ -50,7 +50,7 @@ public class Invoice extends BaseEntity {
 
     public enum SupplyType { INTRA, INTER }
 
-    @Column(name = "organisation_id", nullable = false, updatable = false) private UUID organisationId = Organisations.DEFAULT_ID;
+    @Column(name = "organisation_id", nullable = false, updatable = false) private UUID organisationId = Organisations.current();
     @Column(name = "client_id", nullable = false, updatable = false) private UUID clientId;
     @Enumerated(EnumType.STRING) @Column(name = "invoice_type", nullable = false, updatable = false) private Type invoiceType;
     @Enumerated(EnumType.STRING) @Column(nullable = false) private Status status = Status.DRAFT;

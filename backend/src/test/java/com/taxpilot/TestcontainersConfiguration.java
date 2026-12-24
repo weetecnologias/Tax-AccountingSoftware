@@ -9,6 +9,13 @@ import org.testcontainers.utility.DockerImageName;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
 
+    /** Cheap hashing keeps the suite fast; production uses strength 12 (SecurityConfig). */
+    @Bean
+    @org.springframework.context.annotation.Primary
+    org.springframework.security.crypto.password.PasswordEncoder testPasswordEncoder() {
+        return new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder(4);
+    }
+
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgres() {

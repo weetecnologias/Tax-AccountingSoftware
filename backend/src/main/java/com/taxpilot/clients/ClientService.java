@@ -52,10 +52,13 @@ public class ClientService {
     private final FieldEncryptor encryptor;
     private final BlindIndex blindIndex;
     private final AuditService audit;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public ClientService(ClientRepository clients, StatusHistoryRepository history, ContactRepository contacts,
                          GstRegistrationRepository gstRegistrations, UserRepository users, DocumentQueries documents,
-                         FieldEncryptor encryptor, BlindIndex blindIndex, AuditService audit) {
+                         FieldEncryptor encryptor, BlindIndex blindIndex, AuditService audit,
+                         org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.clients = clients;
         this.history = history;
         this.contacts = contacts;
@@ -137,8 +140,15 @@ public class ClientService {
         CurrentUser me = CurrentUser.require();
         String pan = validatePan(req.pan(), req.entityType());
         String panHash = blindIndex.of(pan);
-        if (clients.findByOrganisationIdAndPanHash(Organisations.DEFAULT_ID, panHash).isPresent()) {
+        if (clients.findByOrganisationIdAndPanHash(Organisations.current(), panHash).isPresent()) {
             throw panTaken();
+        }
+        Boolean full = jdbc.queryForObject("""
+                select (select count(*) from clients c where c.organisation_id = o.id and c.status <> 'CLOSED') >= o.max_clients
+                from organisations o where o.id = ?""", Boolean.class, Organisations.current());
+        if (Boolean.TRUE.equals(full)) {
+            throw ApiException.conflict("CLIENT_LIMIT", "Your firm has reached its client limit. Ask the platform "
+                    + "administrator to raise it.");
         }
         Client client = new Client("CL" + clients.nextClientCode(), me.id());
         client.setPan(encryptor.encryptString(pan), panHash, pan.substring(6));
@@ -166,7 +176,7 @@ public class ClientService {
                     "PAN and entity type cannot change after the client has been sent for approval");
         }
         if (panChanged) {
-            clients.findByOrganisationIdAndPanHash(Organisations.DEFAULT_ID, panHash)
+            clients.findByOrganisationIdAndPanHash(Organisations.current(), panHash)
                     .filter(other -> !other.getId().equals(id))
                     .ifPresent(other -> {
                         throw panTaken();

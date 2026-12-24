@@ -50,13 +50,17 @@ public class AuditLog {
     @Column(name = "request_id")
     private String requestId;
 
+    @Column(name = "organisation_id")
+    private UUID organisationId;
+
     protected AuditLog() {
     }
 
-    AuditLog(UUID actorUserId, String actorEmail, String action, String entityType, UUID entityId, UUID clientId,
+    AuditLog(UUID organisationId, UUID actorUserId, String actorEmail, String action, String entityType, UUID entityId, UUID clientId,
              String details, String ipAddress, String requestId) {
         this.id = UUID.randomUUID();
         this.occurredAt = Instant.now();
+        this.organisationId = organisationId;
         this.actorUserId = actorUserId;
         this.actorEmail = actorEmail;
         this.action = action;
