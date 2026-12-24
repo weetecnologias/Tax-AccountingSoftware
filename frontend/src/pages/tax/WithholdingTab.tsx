@@ -14,8 +14,9 @@ import { formatDate } from "@/lib/utils";
 import { useParties } from "../accounting/PartiesTab";
 import type { RuleSummary } from "../rules/TaxRulesPage";
 import { YearSelect } from "./common";
+import { DeductorButton, EmployeesCard, NonResidentsCard } from "./TdsPeople";
 
-export type Entry = { id: string; party: string; pan: string | null; ruleCode: string; section: string; eventDate: string; amount: string; taxedAmount: string; rate: string; taxAmount: string; note: string | null; challanId: string | null; challanNo: string | null; journalId: string | null; journalStatus: string | null };
+export type Entry = { id: string; kind: "RESIDENT" | "SALARY" | "NON_RESIDENT"; party: string; pan: string | null; ruleCode: string; section: string; eventDate: string; amount: string; taxedAmount: string; rate: string; taxAmount: string; note: string | null; challanId: string | null; challanNo: string | null; journalId: string | null; journalStatus: string | null };
 type Preview = { section: string; rate: string; taxedAmount: string; taxAmount: string; net: string; reason: string; panAvailable: boolean; paidThisYear: string; provisional: boolean };
 
 export function WithholdingTab({ clientId }: { clientId: string }) {
@@ -36,9 +37,10 @@ export function WithholdingTab({ clientId }: { clientId: string }) {
   const undeposited = (entries.data ?? []).filter((e) => !e.challanId).reduce((s, e) => s + Math.round(Number(e.taxAmount) * 100), 0);
 
   return (
+    <div className="space-y-5">
     <Card>
       <CardHeader title={tax === "TDS" ? "Tax deducted at source" : "Tax collected at source"} description={`This quarter ₹${formatINR((total / 100).toFixed(2))}, of which ₹${formatINR((undeposited / 100).toFixed(2))} is not deposited yet.`}
-        actions={can("TAX_WRITE") && <Button size="sm" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Record {tax === "TDS" ? "deduction" : "collection"}</Button>} />
+        actions={can("TAX_WRITE") && <div className="flex gap-2">{tax === "TDS" && <DeductorButton clientId={clientId} />}<Button size="sm" onClick={() => setAdding(true)}><Plus className="h-4 w-4" /> Record {tax === "TDS" ? "deduction" : "collection"}</Button></div>} />
       <div className="flex flex-wrap gap-3 border-b border-line p-4">
         <Field label="Tax" htmlFor="wh-tax" className="w-28"><Select id="wh-tax" value={tax} onChange={(e) => setTax(e.target.value as "TDS")}><option>TDS</option><option>TCS</option></Select></Field>
         <YearSelect value={year} onChange={(y) => { setYear(y); setEnd(""); }} />
@@ -49,7 +51,7 @@ export function WithholdingTab({ clientId }: { clientId: string }) {
           <thead><tr><Th>Date</Th><Th>Party</Th><Th>Section</Th><Th className="text-right">Amount</Th><Th className="text-right">Rate</Th><Th className="text-right">Tax</Th><Th>Books</Th><Th>Deposited</Th><Th /></tr></thead>
           <tbody>{entries.isPending ? <LoadingRows cols={9} /> : entries.data.map((e) => (
             <tr key={e.id}>
-              <Td className="whitespace-nowrap">{formatDate(e.eventDate)}</Td><Td><p className="font-medium">{e.party}</p><p className="font-mono text-xs text-muted">{e.pan ?? <span className="text-danger">No PAN</span>}</p></Td>
+              <Td className="whitespace-nowrap">{formatDate(e.eventDate)}</Td><Td><p className="font-medium">{e.party} {e.kind !== "RESIDENT" && <Badge>{e.kind === "SALARY" ? "Salary" : "Non-resident"}</Badge>}</p><p className="font-mono text-xs text-muted">{e.pan ?? <span className="text-danger">No PAN</span>}</p></Td>
               <Td>{e.section}{e.note && <p className="max-w-52 text-xs text-muted">{e.note}</p>}</Td><Td className="text-right font-mono">{formatINR(e.amount)}</Td><Td className="text-right">{e.rate}%</Td><Td className="text-right font-mono">{formatINR(e.taxAmount)}</Td>
               <Td>{e.journalId ? <Link to={`/accounting/journals/${e.journalId}`}><StatusBadge status={e.journalStatus ?? "DRAFT"} /></Link> : "—"}</Td><Td>{e.challanNo ?? <Badge tone="warning">No</Badge>}</Td>
               <Td>{can("TAX_WRITE") && !e.challanId && <Button size="icon" variant="ghost" aria-label={`Delete entry for ${e.party}`} onClick={() => setDeleting(e)}><Trash2 className="h-4 w-4" /></Button>}</Td>
@@ -66,6 +68,8 @@ export function WithholdingTab({ clientId }: { clientId: string }) {
       </FormDialog>}
       {deleting && <ConfirmDialog open onOpenChange={(o) => !o && setDeleting(null)} title="Delete entry" description={`₹${formatINR(deleting.taxAmount)} for ${deleting.party}. Its unposted journal is cancelled.`} confirmLabel="Delete" tone="danger" onConfirm={async () => { await api.del(`/withholding/${deleting.id}`); await refresh(); }} />}
     </Card>
+    {tax === "TDS" && <><EmployeesCard clientId={clientId} /><NonResidentsCard clientId={clientId} /></>}
+    </div>
   );
 }
 

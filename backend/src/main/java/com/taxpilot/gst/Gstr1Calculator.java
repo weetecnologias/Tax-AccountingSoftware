@@ -202,6 +202,11 @@ public class Gstr1Calculator implements FilingCalculator {
     // ------------------------------------------------------------ JSON for the GST offline tool
 
     @Override
+    public boolean hasPortalFile(String type, LocalDate periodEnd) {
+        return true;
+    }
+
+    @Override
     public byte[] portalFile(Scope s, JsonNode ignored) {
         Tables t = split(s, rules.resolve("GST.LIMITS", s.to()));
         Map<String, Object> root = new LinkedHashMap<>();

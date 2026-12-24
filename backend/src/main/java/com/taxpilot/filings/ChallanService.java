@@ -110,7 +110,8 @@ public class ChallanService {
             Map<String, Object> d = jdbc.queryForMap("select count(*) n, coalesce(sum(tax_amount),0) t from withholding_entries where id = any(?) and client_id=? and tax=? and challan_id is null",
                     deductions.toArray(UUID[]::new), r.clientId(), r.tax());
             if ((Long) d.get("n") != deductions.size()) throw ApiException.field("withholdingIds", "Some deductions are already paid or belong to another client");
-            if (((BigDecimal) d.get("t")).compareTo(taxPart) != 0) throw ApiException.field("heads.TAX", "The selected deductions total Rs. " + Money.str((BigDecimal) d.get("t")));
+            BigDecimal extra = taxPart.subtract((BigDecimal) d.get("t")); // challans are paid in whole rupees, rounded up
+            if (extra.signum() < 0 || extra.compareTo(BigDecimal.ONE) >= 0) throw ApiException.field("heads.TAX", "The selected deductions total Rs. " + Money.str((BigDecimal) d.get("t")));
         }
         lines.add(new JournalLineRequest(r.bankAccountId(), null, Money.str(total), "Challan " + r.referenceNo().trim()));
         UUID id = UUID.randomUUID();

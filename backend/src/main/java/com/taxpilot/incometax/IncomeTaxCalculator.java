@@ -344,7 +344,7 @@ public class IncomeTaxCalculator implements FilingCalculator {
                 });
     }
 
-    private static BigDecimal oldDeductions(Scope s, RuleVersion l, boolean senior, BigDecimal interest) {
+    static BigDecimal oldDeductions(Scope s, RuleVersion l, boolean senior, BigDecimal interest) {
         BigDecimal savings = senior ? interest.min(l.num("limit80TTB")) : s.amount("savingsInterest").min(l.num("limit80TTA"));
         return s.amount("d80C").min(l.num("limit80C")).add(s.amount("d80CCD1B").min(l.num("limit80CCD1B"))).add(s.amount("d80D").min(l.num(senior ? "limit80DSenior" : "limit80D")))
                 .add(s.amount("d80DParents").min(l.num(s.yes("parentsSenior") ? "limit80DSenior" : "limit80D"))).add(savings).add(s.amount("employerNps")).add(s.amount("otherDeductions")).setScale(2, RoundingMode.HALF_UP);

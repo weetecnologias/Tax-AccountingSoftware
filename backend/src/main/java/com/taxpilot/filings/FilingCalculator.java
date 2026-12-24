@@ -75,6 +75,15 @@ public interface FilingCalculator {
 
     Result compute(Scope s);
 
+    /** Whether an official upload file can be made for this type and period. */
+    default boolean hasPortalFile(String type, LocalDate periodEnd) {
+        return false;
+    }
+
+    default String portalFileExtension() {
+        return "json";
+    }
+
     /** Official upload file, when the type has one. */
     default byte[] portalFile(Scope s, JsonNode data) {
         return null;

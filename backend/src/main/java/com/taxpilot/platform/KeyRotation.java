@@ -34,6 +34,8 @@ public class KeyRotation implements JobHandler {
     static final List<String[]> COLUMNS = List.of(
             new String[]{"clients", "pan_encrypted", "id"},
             new String[]{"bank_accounts", "account_number_encrypted", "id"},
+            new String[]{"employees", "pan_encrypted", "id"},
+            new String[]{"tds_deductors", "pan_encrypted", "client_id"},
             new String[]{"users", "mfa_secret_encrypted", "id"},
             new String[]{"users", "mfa_pending_encrypted", "id"},
             new String[]{"bank_statement_uploads", "data_encrypted", "id"},

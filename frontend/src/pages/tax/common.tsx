@@ -13,7 +13,7 @@ export type Filing = {
 };
 export const TYPES: Record<string, { label: string; period: "MONTH" | "QUARTER" | "YEAR"; gst?: boolean }> = {
   GSTR1: { label: "GSTR-1", period: "MONTH", gst: true }, GSTR3B: { label: "GSTR-3B", period: "MONTH", gst: true }, GSTR9: { label: "GSTR-9 (annual)", period: "YEAR", gst: true },
-  TDS_STATEMENT: { label: "TDS statement", period: "QUARTER" }, TCS_STATEMENT: { label: "TCS statement", period: "QUARTER" }, DEPRECIATION: { label: "Depreciation schedule", period: "YEAR" },
+  TDS_STATEMENT: { label: "TDS statement: residents", period: "QUARTER" }, TDS_SALARY: { label: "TDS statement: salaries", period: "QUARTER" }, TDS_NON_RESIDENT: { label: "TDS statement: non-residents", period: "QUARTER" }, TCS_STATEMENT: { label: "TCS statement", period: "QUARTER" }, DEPRECIATION: { label: "Depreciation schedule", period: "YEAR" },
   INCOME_TAX: { label: "Income tax computation", period: "YEAR" }, TAX_AUDIT: { label: "Tax audit working (3CD)", period: "YEAR" }, CMA: { label: "CMA data for a bank loan", period: "YEAR" },
 };
 export const typeLabel = (t: string) => TYPES[t]?.label ?? t;

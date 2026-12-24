@@ -258,9 +258,10 @@ public class FilingService {
                 throw ApiException.conflict("NOT_APPROVED", "The portal file is available after approval");
             }
             Row r = jdbc.query("select * from tax_filings where id = ?", (rs, i) -> row(rs), id).getFirst();
-            byte[] file = calculator(f.type()).portalFile(scope(r), r.data);
+            FilingCalculator calc = calculator(f.type());
+            byte[] file = calc.portalFile(scope(r), r.data);
             if (file == null) throw ApiException.badRequest("NO_FILE", "This return has no portal file");
-            return file(base + ".json", "application/json", file);
+            return file(base + "." + calc.portalFileExtension(), calc.portalFileExtension().equals("json") ? "application/json" : "text/plain", file);
         }
         ReportDocument d = new ReportDocument(f.type().replace('_', ' ') + (f.status().equals("DRAFT") || f.status().equals("IN_REVIEW") ? " (DRAFT)" : ""),
                 f.clientName() + (f.gstin() == null ? "" : "  |  GSTIN " + f.gstin()), "Period " + f.periodStart() + " to " + f.periodEnd(),
@@ -359,7 +360,7 @@ public class FilingService {
                 f.status, f.inputs, data, rs.getBoolean("provisional"), rs.getString("preparer"), rs.getTimestamp("prepared_at").toInstant(),
                 rs.getString("approver"), rs.getTimestamp("approved_at") == null ? null : rs.getTimestamp("approved_at").toInstant(),
                 rs.getBoolean("self_approved"), rs.getString("review_comment"), rs.getObject("filed_on", LocalDate.class),
-                rs.getString("reference_no"), stale, f.type.equals("GSTR1"), actions, f.version);
+                rs.getString("reference_no"), stale, calculator(f.type).hasPortalFile(f.type, f.to), actions, f.version);
     }
 
     private static String blank(String s) {

@@ -60,7 +60,7 @@ function ChallanDialog({ clientId, onClose }: { clientId: string; onClose: () =>
   const pick = (id: string, on: boolean) => {
     const next = on ? [...picked, id] : picked.filter((x) => x !== id);
     setPicked(next);
-    setHeads({ ...heads, TAX: paiseToString(open.filter((e) => next.includes(e.id)).reduce((s, e) => s + (toPaise(e.taxAmount) ?? 0n), 0n)) });
+    setHeads({ ...heads, TAX: paiseToString(((open.filter((e) => next.includes(e.id)).reduce((s, e) => s + (toPaise(e.taxAmount) ?? 0n), 0n) + 99n) / 100n) * 100n) }); // challans are paid in whole rupees
   };
   const total = Object.values(heads).reduce((s, x) => s + (toPaise(x) ?? 0n), 0n);
   const field = (k: "paidOn" | "referenceNo" | "bsrCode", label: string, type = "text", hint?: string) => <Field label={label} htmlFor={`c-${k}`} hint={hint} error={errors[k]}><Input id={`c-${k}`} type={type} value={v[k]} onChange={(e) => setV({ ...v, [k]: e.target.value })} aria-invalid={!!errors[k]} /></Field>;

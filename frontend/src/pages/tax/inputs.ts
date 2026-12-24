@@ -2,6 +2,7 @@ import type { FormField } from "@/components/form-dialog";
 
 const amt = (name: string, label: string, hint?: string): FormField => ({ name, label, type: "amount", hint });
 
+const tdsInputs: FormField[] = [{ name: "filingDate", label: "Expected filing date", type: "date", hint: "Used for the late filing fee" }, { name: "previousToken", label: "Token number of the last statement of this form", max: 15, hint: "15 digits. Blank uses the one recorded here" }];
 const presumptive = (v: Record<string, string>) => !!v.presumptiveIncome;
 /** One figure for every year, or one for each year. */
 const each = (name: string, label: string, hint?: string): FormField => ({ name, label, max: 100, hint: hint ?? "One figure, or one for each year: 15; 12; 10" });
@@ -11,7 +12,7 @@ export const RETURN_INPUTS: Record<string, FormField[]> = {
   GSTR1: [],
   GSTR3B: [{ name: "filingDate", label: "Expected filing date", type: "date", hint: "Used for interest and late fee" }, amt("otherExempt", "Other exempt supplies", "Non-GST sales, and sales where the buyer pays the tax. Added to the exempt share for Rules 42 and 43"), amt("openingIgst", "Opening IGST credit", "Only for the first return prepared here"), amt("openingCgst", "Opening CGST credit"), amt("openingSgst", "Opening SGST credit")],
   GSTR9: [],
-  TDS_STATEMENT: [{ name: "filingDate", label: "Expected filing date", type: "date", hint: "Used for the late filing fee" }],
+  TDS_STATEMENT: tdsInputs, TDS_SALARY: tdsInputs, TDS_NON_RESIDENT: tdsInputs,
   TCS_STATEMENT: [{ name: "filingDate", label: "Expected filing date", type: "date", hint: "Used for the late filing fee" }],
   DEPRECIATION: [],
   TAX_AUDIT: [],
