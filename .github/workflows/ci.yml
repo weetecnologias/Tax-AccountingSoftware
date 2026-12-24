@@ -1,0 +1,59 @@
+# Runs on every branch and pull request. Make "backend", "frontend" and "browser" required checks on main and develop in the repository settings.
+name: CI
+on:
+  push:
+    branches: [develop, feature, bugfix, docs]
+  pull_request:
+    branches: [main, develop]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "21", cache: maven }
+      - run: mvn -B verify
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: backend-reports, path: backend/target/*-reports }
+
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --omit=dev --audit-level=high
+
+  # The real containers with a virus scanner and text recognition, driven through a browser.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "24", cache: npm, cache-dependency-path: frontend/package-lock.json }
+      - run: sh deploy/e2e-env.sh
+      - run: docker compose --env-file deploy/e2e.env -f deploy/compose.prod.yml up -d --build --wait --wait-timeout 900 db clamav backend web
+      - run: npm ci && npx playwright install --with-deps chromium
+        working-directory: frontend
+      - run: set -a && . ../deploy/e2e.env && set +a && npx playwright test
+        working-directory: frontend
+      - run: docker compose --env-file deploy/e2e.env -f deploy/compose.prod.yml logs backend | tail -200
+        if: failure()
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with: { name: browser-report, path: frontend/playwright-report }

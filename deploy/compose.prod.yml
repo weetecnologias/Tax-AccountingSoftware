@@ -1,0 +1,84 @@
+# TaxPilot on one server. Copy .env.example to .env, fill it in, then:
+#   docker compose --env-file .env -f deploy/compose.prod.yml up -d --build
+# The screens listen on 127.0.0.1:8088. Put your HTTPS proxy in front and set TRUSTED_PROXY to its address as seen from Docker.
+# Backups: set BACKUP_RECIPIENT to an age public key (age-keygen). Keep the private key somewhere else: this server never needs it.
+#   Try a restore:  docker compose --env-file .env -f deploy/compose.prod.yml run --rm -v /path/key.txt:/key:ro backup verify
+#   Real restore:   docker compose --env-file .env -f deploy/compose.prod.yml run --rm -v /path/key.txt:/key:ro backup restore <time stamp>
+name: ${COMPOSE_PROJECT_NAME:-taxpilot-prod}
+
+services:
+  db:
+    image: postgres:17.6-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: taxpilot
+      POSTGRES_USER: ${DB_USER:-taxpilot}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in the .env file}
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-taxpilot} -d taxpilot"]
+      interval: 5s
+      retries: 20
+
+  clamav:
+    image: clamav/clamav:1.4
+    restart: unless-stopped
+    volumes: ["signatures:/var/lib/clamav"]
+
+  backend:
+    build: ../backend
+    restart: unless-stopped
+    env_file: ["${ENV_FILE:-../.env}"]
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/taxpilot
+      DB_USER: ${DB_USER:-taxpilot}
+      DB_PASSWORD: ${DB_PASSWORD}
+      TAXPILOT_STORAGE_PATH: /data/documents
+      TAXPILOT_SCAN_ENABLED: "true"
+      TAXPILOT_COOKIE_SECURE: "true"
+      TAXPILOT_OCR_COMMAND: tesseract stdin stdout
+      TAXPILOT_FORWARD_HEADERS: framework
+      CLAMAV_HOST: clamav
+      SWAGGER_ENABLED: "false"
+    volumes: ["documents:/data/documents"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    depends_on:
+      db: { condition: service_healthy }
+      clamav: { condition: service_healthy }
+
+  web:
+    build: ../frontend
+    restart: unless-stopped
+    environment:
+      TRUSTED_PROXY: ${TRUSTED_PROXY:-127.0.0.1}
+    ports: ["127.0.0.1:${WEB_PORT:-8088}:8080"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    depends_on:
+      backend: { condition: service_healthy }
+
+  backup:
+    build: backup
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGDATABASE: taxpilot
+      PGUSER: ${DB_USER:-taxpilot}
+      PGPASSWORD: ${DB_PASSWORD}
+      BACKUP_RECIPIENT: ${BACKUP_RECIPIENT:?create a key with age-keygen and set BACKUP_RECIPIENT}
+      BACKUP_AT: ${BACKUP_AT:-01:30}
+      KEEP_DAYS: ${KEEP_DAYS:-35}
+      TZ: Asia/Kolkata
+    # Point BACKUP_DIR at a disk that is copied away from this server.
+    volumes: ["documents:/documents", "${BACKUP_DIR:-backups}:/backups"]
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  documents:
+  signatures:
+  backups:

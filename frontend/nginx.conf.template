@@ -1,0 +1,37 @@
+# HTTPS ends at the proxy in front of this server. Only that proxy (TRUSTED_PROXY) may say who the visitor is;
+# otherwise anyone could forge an address and get past the sign-in limits.
+set_real_ip_from ${TRUSTED_PROXY};
+real_ip_header X-Forwarded-For;
+real_ip_recursive on;
+map $http_x_forwarded_proto $visitor_scheme { default $scheme; https https; }
+
+server {
+    listen 8080;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    client_max_body_size 27m;
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    add_header Cache-Control $cache always;
+
+    location /api/ {
+        proxy_pass http://${BACKEND};
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $visitor_scheme;
+        proxy_set_header X-Forwarded-Host $http_host;
+        proxy_set_header Forwarded "";
+        proxy_read_timeout 180s;
+    }
+    location /assets/ { try_files $uri =404; }
+    location / { try_files $uri /index.html; }
+}
+
+# Built files carry a hash in their name, so only they are kept by browsers. The server sets its own rule for /api.
+map $uri $cache { default no-cache; ~^/assets/ "public, max-age=31536000, immutable"; ~^/api/ ""; }

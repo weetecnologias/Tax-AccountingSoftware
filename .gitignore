@@ -36,3 +36,8 @@ out/
 bin/
 obj/
 *.log
+
+# Browser tests
+frontend/test-results/
+frontend/playwright-report/
+deploy/*.env

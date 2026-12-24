@@ -50,6 +50,7 @@ management:
 springdoc:
   api-docs:
     path: /api/v1/openapi
+    enabled: ${SWAGGER_ENABLED:true}
   swagger-ui:
     path: /swagger-ui.html
     enabled: ${SWAGGER_ENABLED:true}
