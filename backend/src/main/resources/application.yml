@@ -77,6 +77,8 @@ taxpilot:
     password: ${SMTP_PASSWORD:}
     from: ${SMTP_FROM:}
     starttls: ${SMTP_STARTTLS:true}
+  itr:
+    software-id: ${TAXPILOT_ITR_SOFTWARE_ID:}
   ocr:
     command: ${TAXPILOT_OCR_COMMAND:}
     timeout: 60s

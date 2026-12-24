@@ -5,8 +5,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { ConfirmDialog, DetailList, ErrorState, PageHeader, Skeleton, StatusBadge } from "@/components/common";
 import { FormDialog, attempt } from "@/components/form-dialog";
-import { Badge, Button, Card, CardHeader, Table, Td, Th } from "@/components/ui";
-import { api, downloadFile } from "@/lib/api";
+import { Badge, Button, Card, CardHeader, Dialog, Table, Td, Th } from "@/components/ui";
+import { api, downloadFile, saveBlob } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatINR } from "@/lib/money";
 import { todayIso } from "@/lib/periods";
@@ -24,6 +24,7 @@ export function ReturnPage() {
   const q = useQuery({ queryKey: ["return", id], queryFn: () => api.get<Filing>(`/returns/${id}`) });
   const [dialog, setDialog] = useState<"inputs" | "submit" | "approve" | "reopen" | "filed" | "delete" | null>(null);
   const [busy, setBusy] = useState("");
+  const [draft, setDraft] = useState<Draft | null>(null);
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   if (q.isPending) return <Skeleton className="h-96" />;
   const f = q.data, name = `${typeLabel(f.type)}, ${formatDate(f.periodStart)} – ${formatDate(f.periodEnd)}`;
@@ -41,6 +42,7 @@ export function ReturnPage() {
         actions={<>
           <Link to={`/tax?clientId=${f.clientId}`}><Button variant="secondary"><ArrowLeft className="h-4 w-4" /> Returns</Button></Link>
           {(["PDF", "XLSX"] as const).map((x) => <Button key={x} variant="secondary" loading={busy === x} onClick={() => run(x, () => downloadFile(`/returns/${id}/export?format=${x}`, `${f.type}.${x.toLowerCase()}`))}><FileDown className="h-4 w-4" /> {x === "XLSX" ? "Excel" : x}</Button>)}
+          {f.type === "INCOME_TAX" && can("TAX_WRITE") && can("CLIENT_PII_READ") && ["ITR-1", "ITR-4"].includes(figures.find((x) => x.label === "Return form")?.value ?? "") && <Button variant="secondary" loading={busy === "itr"} onClick={() => run("itr", async () => setDraft(await api.post<Draft>(`/returns/${id}/itr-draft`)))}><FileDown className="h-4 w-4" /> ITR draft</Button>}
           {f.hasPortalFile && <Button variant="secondary" disabled={!["APPROVED", "FILED"].includes(f.status)} title={["APPROVED", "FILED"].includes(f.status) ? "Upload this file on the GST portal" : "Available after approval"} loading={busy === "JSON"} onClick={() => run("JSON", () => downloadFile(`/returns/${id}/export?format=JSON`, `${f.type}.json`))}><FileDown className="h-4 w-4" /> Portal file</Button>}
         </>} />
       <Card className="mb-5 flex flex-wrap items-center justify-between gap-3 px-5 py-4">
@@ -78,6 +80,7 @@ export function ReturnPage() {
         ]} /></Card>
       </div>
       {dialog === "inputs" && <FormDialog title="Other details" description="Facts the books do not hold. Blank means nil." submitLabel="Save and calculate" fields={fields} initial={fromInputs(f.inputs)} onClose={() => setDialog(null)} onSubmit={(v) => prepare(toInputs(v))} />}
+      {draft && <DraftDialog draft={draft} onClose={() => setDraft(null)} />}
       {dialog === "filed" && <FormDialog title="Record filing" description="File it on the official portal first, then copy the acknowledgement here. TaxPilot does not file by itself." submitLabel="Record" onClose={() => setDialog(null)} initial={{ filedOn: todayIso() }}
         fields={[{ name: "filedOn", label: "Filed on", type: "date", required: true }, { name: "referenceNo", label: "Acknowledgement number (ARN)", required: true, max: 100 }]}
         onSubmit={async (v) => { store(await api.post<Filing>(`/returns/${id}/filed`, v)); toast.success("Filing recorded"); }} />}
@@ -92,6 +95,22 @@ export function ReturnPage() {
           }} />
       )}
     </div>
+  );
+}
+
+type Draft = { form: string; assessmentYear: string; missing: string[]; schemaProblems: string[]; emptyFields: string[]; file: unknown };
+
+/** The file follows the department's layout but cannot be uploaded, so the dialog says what is left to do. */
+function DraftDialog({ draft: d, onClose }: { draft: Draft; onClose: () => void }) {
+  const save = () => saveBlob(new Blob([JSON.stringify(d.file, null, 2)], { type: "application/json" }), `${d.form}-AY${d.assessmentYear}-DRAFT-not-for-upload.json`);
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`Draft ${d.form}, assessment year ${d.assessmentYear}`} description="In the Income Tax Department's file layout, for checking. It is not for upload: complete and file the return in the department's own utility."
+      footer={<><Button variant="secondary" onClick={onClose}>Close</Button><Button onClick={save}><FileDown className="h-4 w-4" /> Download draft</Button></>}>
+      <p className="text-sm font-medium">Still to be filled in</p>
+      {d.missing.length === 0 ? <p className="text-sm text-muted">Nothing.</p> : <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{d.missing.map((m) => <li key={m}>{m}</li>)}</ul>}
+      {d.emptyFields.length > 0 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium">Required fields left empty in the file ({d.emptyFields.length})</summary><ul className="mt-1 list-disc space-y-1 break-all pl-5 text-muted">{d.emptyFields.map((m) => <li key={m}>{m}</li>)}</ul></details>}
+      {d.schemaProblems.length > 0 && <><p className="mt-4 text-sm font-medium">Values the form does not accept</p><ul className="mt-1 list-disc space-y-1 pl-5 text-sm">{d.schemaProblems.map((m) => <li key={m}>{m}</li>)}</ul></>}
+    </Dialog>
   );
 }
 

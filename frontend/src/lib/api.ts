@@ -129,6 +129,10 @@ export async function downloadFile(path: string, fallbackName: string) {
   const utf = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
   const plain = /filename="?([^";]+)"?/i.exec(disposition);
   const name = utf ? decodeURIComponent(utf[1]) : plain ? plain[1] : fallbackName;
+  saveBlob(blob, name);
+}
+
+export function saveBlob(blob: Blob, name: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
