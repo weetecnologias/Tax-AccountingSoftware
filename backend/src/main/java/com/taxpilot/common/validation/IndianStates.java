@@ -8,6 +8,14 @@ public final class IndianStates {
 
     public static final Map<String, String> CODES;
 
+    /** Place of supply of an export. Not a state, so it is never accepted as one. */
+    public static final String OUTSIDE_INDIA = "96";
+
+    /** Name for display; empty when unknown. */
+    public static String name(String code) {
+        return code == null ? "" : OUTSIDE_INDIA.equals(code) ? "Outside India" : CODES.getOrDefault(code, "");
+    }
+
     static {
         Map<String, String> m = new LinkedHashMap<>();
         m.put("01", "Jammu and Kashmir");

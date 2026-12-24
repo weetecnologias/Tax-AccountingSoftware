@@ -73,7 +73,11 @@ public class InvoiceService {
                                  @Size(max = 16) String supplierInvoiceNumber, @Size(max = 1000) String notes,
                                  @NotEmpty @Size(max = 200) List<@Valid LineRequest> lines, Long version,
                                  UUID originalInvoiceId, @Size(max = 300) String noteReason,
-                                 LocalDate supplyDate, LocalDate advanceReceivedOn) {
+                                 LocalDate supplyDate, LocalDate advanceReceivedOn, Invoice.GstTreatment gstTreatment) {
+    }
+
+    public record ShippingBill(@NotBlank @Pattern(regexp = "^[0-9]{3,15}$", message = "3 to 15 digits") String number, @NotNull LocalDate date,
+                               @NotBlank @Pattern(regexp = "^[A-Za-z0-9]{6}$", message = "The 6-character port code, for example INNSA1") String portCode) {
     }
 
     public record LineDto(UUID id, int lineNo, String description, String hsnSac, UUID accountId, String accountCode,
@@ -92,7 +96,8 @@ public class InvoiceService {
                              String rejectionReason, List<LineDto> lines, List<String> allowedActions,
                              Instant createdAt, long version, UUID originalInvoiceId, String originalNumber,
                              String noteReason, String notesPostedTotal, String noteableBalance,
-                             LocalDate supplyDate, LocalDate advanceReceivedOn) {
+                             LocalDate supplyDate, LocalDate advanceReceivedOn, Invoice.GstTreatment gstTreatment,
+                             String shippingBillNo, LocalDate shippingBillDate, String portCode) {
     }
 
     public record SeriesDto(UUID id, String kind, UUID gstRegistrationId, String gstin, String prefix,
@@ -305,6 +310,10 @@ public class InvoiceService {
             requireValidRates(inv, rateRule);
         }
         Party party = parties.findById(inv.getPartyId()).orElseThrow();
+        if (inv.getGstTreatment().withoutTax() && !inv.getInvoiceType().isNote() && jdbc.queryForObject("select count(*) from gst_luts where gst_registration_id = ? and financial_year = ?",
+                Long.class, inv.getGstRegistrationId(), gstYear(inv.getInvoiceDate())) == 0) {
+            throw ApiException.conflict("NO_LUT", "Record the letter of undertaking (LUT) for " + gstYear(inv.getInvoiceDate()) + " on the client's GST registration before posting a supply without tax");
+        }
         Invoice original = null;
         if (inv.getInvoiceType().isNote()) {
             original = find(inv.getOriginalInvoiceId());
@@ -346,6 +355,27 @@ public class InvoiceService {
         }
         audit.record("INVOICE_POSTED", "INVOICE", id, inv.getClientId(), d);
         return toDto(inv, true);
+    }
+
+    /** The shipping bill is issued after the invoice, so it can be added to a posted export. */
+    @Transactional
+    public InvoiceDto shippingBill(UUID id, ShippingBill b) {
+        Invoice inv = find(id);
+        requireActiveClient(inv.getClientId());
+        if (inv.getInvoiceType() != Invoice.Type.SALES || !inv.getGstTreatment().export() && !inv.getGstTreatment().sez()) {
+            throw ApiException.conflict("NOT_EXPORT", "Shipping bills belong to export and SEZ invoices");
+        }
+        if (b.date().isBefore(inv.getInvoiceDate()) || b.date().isAfter(LocalDate.now())) throw ApiException.field("date", "Between the invoice date and today");
+        inv.setShippingBill(b.number(), b.date(), b.portCode().toUpperCase());
+        invoices.saveAndFlush(inv);
+        audit.record("SHIPPING_BILL_RECORDED", "INVOICE", id, inv.getClientId(), Map.of("number", b.number(), "date", b.date().toString(), "port", b.portCode().toUpperCase()));
+        return toDto(inv, true);
+    }
+
+    /** GST always uses April to March, whatever year the client's books follow. */
+    private static String gstYear(LocalDate d) {
+        int start = d.getMonthValue() >= 4 ? d.getYear() : d.getYear() - 1;
+        return start + "-" + String.format("%02d", (start + 1) % 100);
     }
 
     // ---------------------------------------------------------------- posting
@@ -462,9 +492,17 @@ public class InvoiceService {
             throw ApiException.field("gstRegistrationId", "Choose the GSTIN this invoice is issued from");
         }
 
-        String pos = note ? original.getPlaceOfSupply() : blank(r.placeOfSupply());
+        Invoice.GstTreatment treatment = note ? original.getGstTreatment() : r.gstTreatment() == null ? Invoice.GstTreatment.REGULAR : r.gstTreatment();
+        if (!note && treatment != Invoice.GstTreatment.REGULAR) {
+            if (!sales) throw ApiException.field("gstTreatment", "Export, SEZ and deemed export apply to sales");
+            if (reg == null) throw ApiException.field("gstRegistrationId", "Choose the GSTIN this supply is made from");
+            if (treatment.export() && party.getGstin() != null) throw ApiException.field("partyId", "This customer has an Indian GSTIN, so the supply is not an export");
+            if (!treatment.export() && party.getGstin() == null) throw ApiException.field("partyId", "SEZ and deemed export supplies need the customer's GSTIN");
+        }
+
+        String pos = note ? original.getPlaceOfSupply() : treatment.export() ? IndianStates.OUTSIDE_INDIA : blank(r.placeOfSupply());
         if (pos == null) pos = sales ? party.getStateCode() : (reg != null ? reg.getStateCode() : party.getStateCode());
-        if (pos == null || !IndianStates.isValid(pos)) {
+        if (pos == null || !treatment.export() && !IndianStates.isValid(pos)) {
             throw ApiException.field("placeOfSupply", "Choose the place of supply (state)");
         }
         // Intra-state when supplier location and place of supply are in the same state, otherwise inter-state.
@@ -472,6 +510,8 @@ public class InvoiceService {
         Invoice.SupplyType supply;
         if (note) {
             supply = original.getSupplyType();
+        } else if (treatment.export() || treatment.sez()) {
+            supply = Invoice.SupplyType.INTER; // IGST Act s.7(5)
         } else if (sales) {
             supply = ourState == null || ourState.equals(pos) ? Invoice.SupplyType.INTRA : Invoice.SupplyType.INTER;
         } else {
@@ -509,8 +549,8 @@ public class InvoiceService {
             BigDecimal qty = decimal(lr.quantity(), p + ".quantity", 3);
             if (qty.signum() <= 0) throw ApiException.field(p + ".quantity", "Quantity must be more than zero");
             BigDecimal price = com.taxpilot.accounting.Money.parse(lr.unitPrice(), p + ".unitPrice");
-            BigDecimal rate = decimal(lr.gstRate(), p + ".gstRate", 2);
-            if (allowedRates.stream().noneMatch(a -> new BigDecimal(a).compareTo(rate) == 0)) {
+            BigDecimal rate = treatment.withoutTax() ? Money.ZERO : decimal(lr.gstRate(), p + ".gstRate", 2);
+            if (!treatment.withoutTax() && allowedRates.stream().noneMatch(a -> new BigDecimal(a).compareTo(rate) == 0)) {
                 throw ApiException.field(p + ".gstRate", "GST rate " + rate.stripTrailingZeros().toPlainString()
                         + "% is not valid on " + rateDate);
             }
@@ -552,6 +592,7 @@ public class InvoiceService {
                 sales || note ? null : supplierNo, blank(r.notes()));
         if (note) inv.setNote(original.getId(), blank(r.noteReason()));
         else inv.setSupplyDates(r.supplyDate(), r.advanceReceivedOn());
+        inv.setGstTreatment(treatment);
         inv.replaceLines(lines, totals);
         if (totals.cgst().add(totals.sgst()).add(totals.igst()).signum() > 0) {
             rules.recordUse(inv.getClientId(), "INVOICE", inv.getId(), label(inv, party), rateDate, false, rules.resolve(GST_RATES, rateDate));
@@ -694,14 +735,14 @@ public class InvoiceService {
         return new InvoiceDto(i.getId(), i.getClientId(), i.getInvoiceType(), i.getStatus(), i.getInvoiceNumber(),
                 i.getSupplierInvoiceNumber(), i.getInvoiceDate(), i.getDueDate(), i.getPartyId(),
                 party == null ? null : party.getName(), party == null ? null : party.getGstin(),
-                i.getGstRegistrationId(), gstin, i.getPlaceOfSupply(), IndianStates.CODES.get(i.getPlaceOfSupply()),
+                i.getGstRegistrationId(), gstin, i.getPlaceOfSupply(), IndianStates.name(i.getPlaceOfSupply()),
                 i.getSupplyType(), i.isReverseCharge(), Money.str(i.getTaxableTotal()), Money.str(i.getCgstTotal()),
                 Money.str(i.getSgstTotal()), Money.str(i.getIgstTotal()), Money.str(i.getGrandTotal()), i.getNotes(),
                 i.getJournalEntryId(), journalNumber, ref(i.getPreparedBy(), cache), ref(i.getSubmittedBy(), cache),
                 i.getSubmittedAt(), ref(i.getApprovedBy(), cache), i.getApprovedAt(), i.isSelfApproved(),
                 i.getRejectionReason(), lines, allowedActions(i, noteable), i.getCreatedAt(), i.getVersion(),
                 i.getOriginalInvoiceId(), originalNumber, i.getNoteReason(), Money.str(notesPosted), Money.str(noteable),
-                i.getSupplyDate(), i.getAdvanceReceivedOn());
+                i.getSupplyDate(), i.getAdvanceReceivedOn(), i.getGstTreatment(), i.getShippingBillNo(), i.getShippingBillDate(), i.getPortCode());
     }
 
     private List<String> allowedActions(Invoice i, BigDecimal noteable) {

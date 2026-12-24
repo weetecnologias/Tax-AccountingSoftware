@@ -12,11 +12,12 @@ import { Badge, Button, Card, CardHeader, Field, Input, Select, Table, Td, Texta
 import { useAccounts } from "@/hooks/useAccounting";
 import { useStates } from "@/hooks/useReference";
 import { ApiError, api, downloadFile, request } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { applyServerErrors, nullIfBlank } from "@/lib/forms";
 import { formatINR, gstLinePreview, paiseToString } from "@/lib/money";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import type { GstRegistration } from "@/types/api";
-import { INVOICE_TYPE_LABEL } from "@/types/accounting";
+import { GST_TREATMENT, INVOICE_TYPE_LABEL } from "@/types/accounting";
 import type { GstRate, Invoice, InvoiceType } from "@/types/accounting";
 import { useItems } from "./ItemsTab";
 import { PortalCard } from "./PortalCard";
@@ -66,6 +67,7 @@ const schema = z.object({
   placeOfSupply: z.string(),
   reverseCharge: z.boolean(),
   supplierInvoiceNumber: z.string().max(16),
+  gstTreatment: z.string(),
   notes: z.string().max(1000),
   noteReason: z.string().max(500),
   lines: z.array(lineSchema).min(1),
@@ -94,18 +96,18 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
     resolver: zodResolver(schema),
     defaultValues: existing ? {
       invoiceDate: existing.invoiceDate, dueDate: existing.dueDate ?? "", supplyDate: existing.supplyDate ?? "", advanceReceivedOn: existing.advanceReceivedOn ?? "", partyId: existing.partyId,
-      gstRegistrationId: existing.gstRegistrationId ?? "", placeOfSupply: existing.placeOfSupply, reverseCharge: existing.reverseCharge,
+      gstRegistrationId: existing.gstRegistrationId ?? "", gstTreatment: existing.gstTreatment, placeOfSupply: existing.placeOfSupply === "96" ? "" : existing.placeOfSupply, reverseCharge: existing.reverseCharge,
       supplierInvoiceNumber: existing.supplierInvoiceNumber ?? "", notes: existing.notes ?? "", noteReason: existing.noteReason ?? "",
       lines: existing.lines.map((l) => ({ itemId: l.itemId ?? "", description: l.description, hsnSac: l.hsnSac ?? "", accountId: l.accountId,
         quantity: l.quantity, unitPrice: l.unitPrice, gstRate: l.gstRate })),
     } : original ? {
       // A new note starts as a copy of the original's lines; reduce the quantities or rates to what is being credited or debited.
       invoiceDate: new Date().toISOString().slice(0, 10) < original.invoiceDate ? original.invoiceDate : new Date().toISOString().slice(0, 10),
-      dueDate: "", supplyDate: "", advanceReceivedOn: "", partyId: original.partyId, gstRegistrationId: original.gstRegistrationId ?? "", placeOfSupply: original.placeOfSupply,
+      dueDate: "", supplyDate: "", advanceReceivedOn: "", partyId: original.partyId, gstRegistrationId: original.gstRegistrationId ?? "", gstTreatment: original.gstTreatment, placeOfSupply: original.placeOfSupply === "96" ? "" : original.placeOfSupply,
       reverseCharge: original.reverseCharge, supplierInvoiceNumber: "", notes: "", noteReason: "",
       lines: original.lines.map((l) => ({ itemId: l.itemId ?? "", description: l.description, hsnSac: l.hsnSac ?? "", accountId: l.accountId,
         quantity: l.quantity, unitPrice: l.unitPrice, gstRate: l.gstRate })),
-    } : { invoiceDate: new Date().toISOString().slice(0, 10), dueDate: "", supplyDate: "", advanceReceivedOn: "", partyId: "", gstRegistrationId: "", placeOfSupply: "",
+    } : { invoiceDate: new Date().toISOString().slice(0, 10), dueDate: "", supplyDate: "", advanceReceivedOn: "", partyId: "", gstRegistrationId: "", gstTreatment: "REGULAR", placeOfSupply: "",
       reverseCharge: false, supplierInvoiceNumber: "", notes: "", noteReason: "", lines: [{ itemId: "", description: "", hsnSac: "", accountId: "", quantity: "1", unitPrice: "", gstRate: "18" }] },
   });
   const { register, control, handleSubmit, formState, setError, setValue } = form;
@@ -133,7 +135,9 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
   const party = eligibleParties.find((p) => p.id === w.partyId);
   const reg = activeRegs.find((r) => r.id === w.gstRegistrationId) ?? (activeRegs.length === 1 && !w.gstRegistrationId ? activeRegs[0] : undefined);
   const pos = w.placeOfSupply || (sales ? party?.stateCode : reg?.stateCode ?? party?.stateCode) || "";
-  const inter = sales ? !!reg && !!pos && reg.stateCode !== pos : !!party?.stateCode && !!pos && party.stateCode !== pos;
+  const treatment = sales ? w.gstTreatment ?? "REGULAR" : "REGULAR";
+  const exported = treatment.startsWith("EXPORT"), untaxed = treatment.endsWith("_LUT");
+  const inter = exported || treatment.startsWith("SEZ") || (sales ? !!reg && !!pos && reg.stateCode !== pos : !!party?.stateCode && !!pos && party.stateCode !== pos);
 
   const [reading, setReading] = useState(false);
   const [bill, setBill] = useState<Bill | null>(null);
@@ -163,18 +167,18 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
   const totals = useMemo(() => {
     let taxable = 0n, cgst = 0n, sgst = 0n, igst = 0n, ok = true;
     for (const l of w.lines ?? []) {
-      const p = gstLinePreview(l?.quantity ?? "", l?.unitPrice ?? "", l?.gstRate ?? "0", inter);
+      const p = gstLinePreview(l?.quantity ?? "", l?.unitPrice ?? "", untaxed ? "0" : l?.gstRate ?? "0", inter);
       if (!p) { ok = false; continue; }
       taxable += p.taxable; cgst += p.cgst; sgst += p.sgst; igst += p.igst;
     }
     return { taxable, cgst, sgst, igst, grand: taxable + cgst + sgst + igst, ok };
-  }, [w.lines, inter]);
+  }, [w.lines, inter, untaxed]);
 
   const save = useMutation({
     mutationFn: (v: Values) => {
       const body = {
         clientId, invoiceType: type, invoiceDate: v.invoiceDate, dueDate: nullIfBlank(v.dueDate), supplyDate: nullIfBlank(v.supplyDate), advanceReceivedOn: nullIfBlank(v.advanceReceivedOn), partyId: v.partyId,
-        gstRegistrationId: nullIfBlank(v.gstRegistrationId) ?? reg?.id ?? null, placeOfSupply: nullIfBlank(v.placeOfSupply),
+        gstRegistrationId: nullIfBlank(v.gstRegistrationId) ?? reg?.id ?? null, placeOfSupply: nullIfBlank(v.placeOfSupply), gstTreatment: sales ? v.gstTreatment : "REGULAR",
         reverseCharge: !sales && v.reverseCharge, supplierInvoiceNumber: sales || note ? null : nullIfBlank(v.supplierInvoiceNumber),
         originalInvoiceId: note ? (existing?.originalInvoiceId ?? original?.id ?? null) : null, noteReason: note ? nullIfBlank(v.noteReason) : null,
         notes: nullIfBlank(v.notes), lines: v.lines.map((l) => ({ ...l, itemId: nullIfBlank(l.itemId), unitPrice: l.unitPrice.replace(/,/g, ""), hsnSac: nullIfBlank(l.hsnSac) })),
@@ -194,7 +198,7 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
         const m = /^lines\[(\d+)\]\.(\w+)$/.exec(fe.field);
         if (m) setError(`lines.${Number(m[1])}.${m[2] as "description"}`, { message: fe.message });
       }
-      applyServerErrors(err, setError, ["invoiceDate", "dueDate", "supplyDate", "advanceReceivedOn", "partyId", "gstRegistrationId", "placeOfSupply", "supplierInvoiceNumber", "reverseCharge", "noteReason", "lines"]);
+      applyServerErrors(err, setError, ["invoiceDate", "dueDate", "supplyDate", "advanceReceivedOn", "partyId", "gstRegistrationId", "gstTreatment", "placeOfSupply", "supplierInvoiceNumber", "reverseCharge", "noteReason", "lines"]);
     },
   });
 
@@ -236,12 +240,17 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
                 {activeRegs.map((r) => <option key={r.id} value={r.id}>{r.gstin} · {r.stateName}</option>)}
               </Select>
             </Field>
-            <Field label="Place of supply" htmlFor="i-pos" error={e.placeOfSupply?.message} hint={pos ? (inter ? "Inter-state → IGST" : "Intra-state → CGST + SGST") : undefined}>
+            {sales && <Field label="Kind of supply" htmlFor="i-kind" error={e.gstTreatment?.message} hint={untaxed ? "Needs the letter of undertaking for the year; no GST is charged" : undefined}>
+              <Select id="i-kind" {...register("gstTreatment")} {...(note ? LOCKED : {})}>
+                {Object.entries(GST_TREATMENT).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </Select>
+            </Field>}
+            {exported ? <Field label="Place of supply" htmlFor="i-pos"><Input id="i-pos" value="Outside India → IGST" {...LOCKED} readOnly /></Field> : <Field label="Place of supply" htmlFor="i-pos" error={e.placeOfSupply?.message} hint={pos ? (inter ? "Inter-state → IGST" : "Intra-state → CGST + SGST") : undefined}>
               <Select id="i-pos" {...register("placeOfSupply")} {...(note ? LOCKED : {})}>
                 <option value="">{pos ? `Auto (${states.data?.find((s) => s.value === pos)?.label ?? pos})` : "Choose…"}</option>
                 {states.data?.map((s) => <option key={s.value} value={s.value}>{s.value} · {s.label}</option>)}
               </Select>
-            </Field>
+            </Field>}
             {note ? (
               <Field label="Reason" htmlFor="i-reason" required error={e.noteReason?.message} hint="e.g. goods returned, rate difference, short supply">
                 <Input id="i-reason" maxLength={500} {...register("noteReason")} aria-invalid={!!e.noteReason} />
@@ -250,7 +259,7 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
               <Field label="Supplier invoice number" htmlFor="i-supno" required error={e.supplierInvoiceNumber?.message}>
                 <Input id="i-supno" maxLength={16} {...register("supplierInvoiceNumber")} aria-invalid={!!e.supplierInvoiceNumber} />
               </Field>
-            ) : <div />}
+            ) : null}
             {!sales && !note && (
               <label className="flex items-center gap-2 text-sm md:col-span-3">
                 <input type="checkbox" {...register("reverseCharge")} className="h-4 w-4 accent-emerald" onChange={(ev) => setValue("reverseCharge", ev.target.checked)} />
@@ -268,7 +277,7 @@ function InvoiceEditor({ clientId, type, existing, original, onDone }: {
               {fields.map((f, i) => {
                 const le = e.lines?.[i];
                 const l = w.lines?.[i];
-                const p = gstLinePreview(l?.quantity ?? "", l?.unitPrice ?? "", l?.gstRate ?? "0", inter);
+                const p = gstLinePreview(l?.quantity ?? "", l?.unitPrice ?? "", untaxed ? "0" : l?.gstRate ?? "0", inter);
                 return (
                   <tr key={f.id} className="align-top">
                     <Td>{(items.data?.length ?? 0) > 0 && <Select aria-label={`Item ${i + 1} from the item list`} className="mb-1.5" {...register(`lines.${i}.itemId`, { onChange: (ev) => pickItem(i, ev.target.value) })}><option value="">Not in item list</option>{items.data!.filter((x) => x.active || x.id === l?.itemId).map((x) => <option key={x.id} value={x.id}>{x.code} · {x.name}</option>)}</Select>}<Input aria-label={`Item ${i + 1} description`} {...register(`lines.${i}.description`)} aria-invalid={!!le?.description} />{le?.description && <p className="mt-1 text-xs text-danger">{le.description.message}</p>}</Td>
@@ -331,6 +340,9 @@ function InvoiceView({ invoice: i, onEdit }: { invoice: Invoice; onEdit: () => v
   const navigate = useNavigate();
   const [pending, setPending] = useState<keyof typeof META | null>(null);
   const [downloading, setDownloading] = useState(false);
+  const [shipping, setShipping] = useState(false);
+  const { can } = useAuth();
+  const special = i.gstTreatment !== "REGULAR", bill = special && i.gstTreatment !== "DEEMED_EXPORT" && i.invoiceType === "SALES";
   const sales = i.invoiceType === "SALES" || i.invoiceType === "CREDIT_NOTE";
   const note = i.invoiceType === "CREDIT_NOTE" || i.invoiceType === "DEBIT_NOTE";
   const label = INVOICE_TYPE_LABEL[i.invoiceType];
@@ -362,11 +374,13 @@ function InvoiceView({ invoice: i, onEdit }: { invoice: Invoice; onEdit: () => v
         <div className="flex flex-wrap items-center gap-2">
           <StatusBadge status={i.status} />
           {i.reverseCharge && <Badge tone="warning">Reverse charge</Badge>}
+          {special && <Badge>{GST_TREATMENT[i.gstTreatment]}</Badge>}
           {i.selfApproved && <Badge tone="warning">Self-approved</Badge>}
           {i.journalEntryId && <Link to={`/accounting/journals/${i.journalEntryId}`} className="text-sm text-emerald hover:underline">Journal {i.journalNumber}</Link>}
           {i.originalInvoiceId && <Link to={`/accounting/invoices/${i.originalInvoiceId}`} className="text-sm text-emerald hover:underline">Against {i.originalNumber}</Link>}
         </div>
         <div className="flex flex-wrap gap-2">
+          {bill && can("ACCOUNTING_WRITE") && i.status !== "CANCELLED" && <Button size="sm" variant="secondary" onClick={() => setShipping(true)}>{i.shippingBillNo ? "Change" : "Add"} shipping bill</Button>}
           {i.allowedActions.includes("EDIT") && <Button size="sm" variant="secondary" onClick={onEdit}>Edit</Button>}
           {(["CREDIT_NOTE", "DEBIT_NOTE"] as const).filter((a) => i.allowedActions.includes(a)).map((a) => (
             <Button key={a} size="sm" variant="secondary" onClick={() => navigate(`/accounting/invoices/new?clientId=${i.clientId}&type=${a}&original=${i.id}`)}>
@@ -379,12 +393,17 @@ function InvoiceView({ invoice: i, onEdit }: { invoice: Invoice; onEdit: () => v
           ))}
         </div>
       </Card>
+      {shipping && <FormDialog title="Shipping bill" description="From the customs shipping bill. GSTR-1 and the refund need all three." onClose={() => setShipping(false)}
+        initial={{ number: i.shippingBillNo ?? "", date: i.shippingBillDate ?? "", portCode: i.portCode ?? "" }}
+        fields={[{ name: "number", label: "Shipping bill number", required: true, max: 15 }, { name: "date", label: "Date", type: "date", required: true }, { name: "portCode", label: "Port code", required: true, max: 6, hint: "6 characters, for example INNSA1" }]}
+        onSubmit={async (v) => { queryClient.setQueryData(["accounting", "invoice", i.id], await api.put<Invoice>(`/invoices/${i.id}/shipping-bill`, v)); toast.success("Shipping bill saved"); }} />}
       {i.rejectionReason && i.status === "DRAFT" && <p role="alert" className="mb-5 rounded-md bg-danger-soft px-4 py-3 text-sm text-danger">Rejected: “{i.rejectionReason}”</p>}
       <Card className="mb-5 p-5">
         <DetailList items={[
           { label: sales ? "Customer" : "Vendor", value: <>{i.partyName}{i.partyGstin && <span className="block font-mono text-xs text-muted">{i.partyGstin}</span>}</> },
           { label: sales ? "Issued from" : "Received at", value: i.gstin ? <span className="font-mono">{i.gstin}</span> : "Not registered (no ITC)" },
           { label: "Place of supply", value: `${i.placeOfSupply} · ${i.placeOfSupplyName ?? ""} (${i.supplyType === "INTRA" ? "intra-state" : "inter-state"})` },
+          ...(i.shippingBillNo ? [{ label: "Shipping bill", value: `${i.shippingBillNo} · ${formatDate(i.shippingBillDate)} · ${i.portCode}` }] : []),
           { label: note ? "Note date" : "Invoice date", value: formatDate(i.invoiceDate) },
           ...(note ? [{ label: "Reason", value: i.noteReason ?? "" }] : [{ label: "Due date", value: formatDate(i.dueDate) }]),
           ...(!note && i.status === "POSTED" && i.notesPostedTotal !== "0.00" ? [{ label: sales ? "Credit notes posted" : "Debit notes posted",

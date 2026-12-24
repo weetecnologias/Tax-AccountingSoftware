@@ -5,7 +5,7 @@ const amt = (name: string, label: string, hint?: string): FormField => ({ name, 
 /** Facts the books cannot supply, by kind of return. Blank means nil. */
 export const RETURN_INPUTS: Record<string, FormField[]> = {
   GSTR1: [],
-  GSTR3B: [{ name: "filingDate", label: "Expected filing date", type: "date", hint: "Used for interest and late fee" }, amt("openingIgst", "Opening IGST credit", "Only for the first return prepared here"), amt("openingCgst", "Opening CGST credit"), amt("openingSgst", "Opening SGST credit")],
+  GSTR3B: [{ name: "filingDate", label: "Expected filing date", type: "date", hint: "Used for interest and late fee" }, amt("otherExempt", "Other exempt supplies", "Non-GST sales, and sales where the buyer pays the tax. Added to the exempt share for Rules 42 and 43"), amt("openingIgst", "Opening IGST credit", "Only for the first return prepared here"), amt("openingCgst", "Opening CGST credit"), amt("openingSgst", "Opening SGST credit")],
   GSTR9: [],
   TDS_STATEMENT: [{ name: "filingDate", label: "Expected filing date", type: "date", hint: "Used for the late filing fee" }],
   TCS_STATEMENT: [{ name: "filingDate", label: "Expected filing date", type: "date", hint: "Used for the late filing fee" }],

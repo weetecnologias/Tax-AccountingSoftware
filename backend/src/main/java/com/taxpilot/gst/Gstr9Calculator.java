@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 import com.taxpilot.accounting.Money;
 import com.taxpilot.filings.FilingCalculator;
 import com.taxpilot.gst.GstData.Tax;
+import com.taxpilot.invoicing.Invoice.GstTreatment;
 import com.taxpilot.rules.RuleService;
 import com.taxpilot.rules.RuleVersion;
 
@@ -20,8 +21,10 @@ public class Gstr9Calculator implements FilingCalculator {
     private final GstData data;
     private final RuleService rules;
     private final JdbcTemplate jdbc;
+    private final CommonCredit common;
 
-    public Gstr9Calculator(GstData data, RuleService rules, JdbcTemplate jdbc) {
+    public Gstr9Calculator(GstData data, RuleService rules, JdbcTemplate jdbc, CommonCredit common) {
+        this.common = common;
         this.data = data;
         this.rules = rules;
         this.jdbc = jdbc;
@@ -48,13 +51,15 @@ public class Gstr9Calculator implements FilingCalculator {
         RuleVersion limits = rules.resolve("GST.LIMITS", s.to());
         r.rules().add(limits);
         List<GstData.Line> out = data.lines(s.gstRegistrationId(), s.from(), s.to(), true), in = data.lines(s.gstRegistrationId(), s.from(), s.to(), false);
-        Tax b2b = GstData.sum(out.stream().filter(l -> l.gstin() != null && l.rate().signum() > 0)), b2c = GstData.sum(out.stream().filter(l -> l.gstin() == null && l.rate().signum() > 0));
-        Tax nil = GstData.sum(out.stream().filter(l -> l.rate().signum() == 0)), rcm = GstData.sum(in.stream().filter(GstData.Line::reverseCharge));
-        Tax books = b2b.plus(b2c).plus(nil);
-        r.section("4 and 5. Outward supplies (books)", "Particulars|#Taxable|#IGST|#CGST|#SGST", List.of(row("4A Unregistered customers", b2c), row("4B Registered customers", b2b),
-                row("4G Inward supplies under reverse charge", rcm), row("5D-5F Nil rated and exempt", nil), row("5N Turnover (books)", books)), null);
+        Tax b2b = GstData.sum(out.stream().filter(l -> l.gstin() != null && l.rate().signum() > 0 && l.treatment() == GstTreatment.REGULAR)), b2c = GstData.sum(out.stream().filter(l -> l.gstin() == null && l.rate().signum() > 0 && l.treatment() == GstTreatment.REGULAR));
+        Tax nil = GstData.sum(out.stream().filter(GstData.Line::nil)), rcm = GstData.sum(in.stream().filter(GstData.Line::reverseCharge));
+        Tax expTax = of(out, GstTreatment.EXPORT_WITH_TAX), sezTax = of(out, GstTreatment.SEZ_WITH_TAX), deemed = of(out, GstTreatment.DEEMED_EXPORT), expLut = of(out, GstTreatment.EXPORT_LUT), sezLut = of(out, GstTreatment.SEZ_LUT);
+        Tax books = b2b.plus(b2c).plus(nil).plus(expTax).plus(sezTax).plus(deemed).plus(expLut).plus(sezLut);
+        r.section("4 and 5. Outward supplies (books)", "Particulars|#Taxable|#IGST|#CGST|#SGST", List.of(row("4A Unregistered customers", b2c), row("4B Registered customers", b2b), row("4C Exports with payment of tax", expTax),
+                row("4D SEZ with payment of tax", sezTax), row("4E Deemed exports", deemed),
+                row("4G Inward supplies under reverse charge", rcm), row("5A Exports without payment of tax", expLut), row("5B SEZ without payment of tax", sezLut), row("5D-5F Nil rated and exempt", nil), row("5N Turnover (books)", books)), null);
         Tax g1 = returned(s, "GSTR1", "taxable", "igst", "cgst", "sgst", ""), g3 = returned(s, "GSTR3B", "taxable", "igst", "cgst", "sgst", "->'outward'");
-        g3 = new Tax(g3.taxable().add(amount(s, "GSTR3B", "->'outward'", "nil")), g3.igst(), g3.cgst(), g3.sgst());
+        g3 = new Tax(g3.taxable().add(amount(s, "GSTR3B", "->'outward'", "nil")).add(amount(s, "GSTR3B", "->'outward'", "zeroRated")), g3.igst(), g3.cgst(), g3.sgst());
         r.section("Books compared with returns", "Source|#Taxable|#IGST|#CGST|#SGST", List.of(row("Books", books), row("GSTR-1 (approved or filed)", g1), row("GSTR-3B (approved or filed)", g3),
                 row("Books less GSTR-1", books.minus(g1)), row("Books less GSTR-3B", books.minus(g3))), null);
         Tax claimed = returned(s, "GSTR3B", null, "igst", "cgst", "sgst", "->'itc'");
@@ -63,6 +68,7 @@ public class Gstr9Calculator implements FilingCalculator {
                 from gst_inward_docs where gst_registration_id=? and period_end between ? and ? and itc_available and not reverse_charge) d""", (rs, i) -> new Tax(rs.getBigDecimal(1).setScale(2), rs.getBigDecimal(2).setScale(2),
                 rs.getBigDecimal(3).setScale(2), rs.getBigDecimal(4).setScale(2)), s.gstRegistrationId(), s.from(), s.to());
         r.section("6 and 8. Input tax credit", "Particulars|#IGST|#CGST|#SGST", List.of(itc("6. Credit taken in GSTR-3B (net)", claimed), itc("8A Credit in GSTR-2B", twoB), itc("Difference", claimed.minus(twoB))), null);
+        common.yearly(s, rules.resolve(CommonCredit.RULE, s.to()), r);
         List<List<String>> paid = jdbc.query("select reference_no, paid_on, heads::text, total from tax_challans where tax='GST' and gst_registration_id=? and period_end between ? and ? order by paid_on",
                 (rs, i) -> List.of(rs.getString(1), rs.getString(2), Money.str(rs.getBigDecimal(4))), s.gstRegistrationId(), s.from(), s.to());
         r.section("9. Tax paid in cash", "Challan|Paid on|#Amount", paid, null);
@@ -76,6 +82,10 @@ public class Gstr9Calculator implements FilingCalculator {
         long periods = jdbc.queryForObject("select count(distinct period_end) from tax_filings where gst_registration_id=? and filing_type='GSTR3B' and status='FILED' and period_end between ? and ?", Long.class, s.gstRegistrationId(), s.from(), s.to());
         r.warnings().add(periods + " GSTR-3B return(s) of this year are recorded as filed");
         return r.with(Map.of("turnover", Money.str(books.taxable())));
+    }
+
+    private static Tax of(List<GstData.Line> lines, GstTreatment t) {
+        return GstData.sum(lines.stream().filter(l -> l.treatment() == t));
     }
 
     /** Totals of the latest approved or filed revision of each period. */

@@ -137,6 +137,7 @@ public class TaxInvoicePdf {
         if (inv.getDueDate() != null && !inv.getInvoiceType().isNote()) left.add(new String[]{"Due date", D.format(inv.getDueDate())});
         left.add(new String[]{"Place of supply", inv.getPlaceOfSupply() + " - " + state(inv.getPlaceOfSupply())});
         left.add(new String[]{"Supply type", inv.getSupplyType() == Invoice.SupplyType.INTRA ? "Intra-state (CGST + SGST)" : "Inter-state (IGST)"});
+        if (inv.getShippingBillNo() != null) left.add(new String[]{"Shipping bill", inv.getShippingBillNo() + " dated " + D.format(inv.getShippingBillDate()) + ", port " + inv.getPortCode()});
         left.add(new String[]{"Tax payable on reverse charge", inv.isReverseCharge() ? "Yes" : "No"});
         if (original != null) {
             left.add(new String[]{"Against invoice", original.get("num") + " dated " + D.format(((java.sql.Date) original.get("invoice_date")).toLocalDate())});
@@ -201,6 +202,15 @@ public class TaxInvoicePdf {
         words.setPadding(6);
         words.addElement(new Paragraph("Amount in words", label));
         words.addElement(new Paragraph(AmountInWords.rupees(inv.getGrandTotal()), smallBold));
+        String declared = switch (inv.getGstTreatment()) { // CGST Rule 46, third proviso
+            case EXPORT_WITH_TAX -> "SUPPLY MEANT FOR EXPORT ON PAYMENT OF INTEGRATED TAX";
+            case EXPORT_LUT -> "SUPPLY MEANT FOR EXPORT UNDER BOND OR LETTER OF UNDERTAKING WITHOUT PAYMENT OF INTEGRATED TAX";
+            case SEZ_WITH_TAX -> "SUPPLY TO SEZ UNIT OR SEZ DEVELOPER FOR AUTHORISED OPERATIONS ON PAYMENT OF INTEGRATED TAX";
+            case SEZ_LUT -> "SUPPLY TO SEZ UNIT OR SEZ DEVELOPER FOR AUTHORISED OPERATIONS UNDER BOND OR LETTER OF UNDERTAKING WITHOUT PAYMENT OF INTEGRATED TAX";
+            case DEEMED_EXPORT -> "DEEMED EXPORT";
+            case REGULAR -> null;
+        };
+        if (declared != null) words.addElement(new Paragraph(declared, smallBold));
         if (inv.isReverseCharge()) {
             words.addElement(new Paragraph("Tax shown is payable by the recipient under reverse charge.", tiny));
         }
@@ -289,8 +299,8 @@ public class TaxInvoicePdf {
     }
 
     private static String state(String code) {
-        String s = IndianStates.CODES.get(code);
-        return s == null ? code : s;
+        String s = code == null ? null : com.taxpilot.common.validation.IndianStates.name(code);
+        return s == null || s.isEmpty() ? code : s;
     }
 
     private static String address(List<Map<String, Object>> rows) {

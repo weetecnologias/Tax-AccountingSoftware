@@ -195,6 +195,12 @@ export type InvoiceLine = {
   sgst: string;
   igst: string;
 };
+export const GST_TREATMENT = {
+  REGULAR: "Regular", EXPORT_WITH_TAX: "Export with payment of IGST", EXPORT_LUT: "Export without tax (LUT)", SEZ_WITH_TAX: "SEZ with payment of IGST",
+  SEZ_LUT: "SEZ without tax (LUT)", DEEMED_EXPORT: "Deemed export",
+} as const;
+export type GstTreatment = keyof typeof GST_TREATMENT;
+
 export type Invoice = {
   id: string;
   clientId: string;
@@ -214,6 +220,10 @@ export type Invoice = {
   placeOfSupply: string;
   placeOfSupplyName: string | null;
   supplyType: "INTRA" | "INTER";
+  gstTreatment: GstTreatment;
+  shippingBillNo: string | null;
+  shippingBillDate: string | null;
+  portCode: string | null;
   reverseCharge: boolean;
   taxableTotal: string;
   cgstTotal: string;

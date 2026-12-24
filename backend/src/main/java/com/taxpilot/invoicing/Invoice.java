@@ -50,6 +50,23 @@ public class Invoice extends BaseEntity {
 
     public enum SupplyType { INTRA, INTER }
 
+    /** Special outward supplies. LUT means without payment of tax under a letter of undertaking. */
+    public enum GstTreatment {
+        REGULAR, EXPORT_WITH_TAX, EXPORT_LUT, SEZ_WITH_TAX, SEZ_LUT, DEEMED_EXPORT;
+
+        public boolean export() {
+            return this == EXPORT_WITH_TAX || this == EXPORT_LUT;
+        }
+
+        public boolean sez() {
+            return this == SEZ_WITH_TAX || this == SEZ_LUT;
+        }
+
+        public boolean withoutTax() {
+            return this == EXPORT_LUT || this == SEZ_LUT;
+        }
+    }
+
     @Column(name = "organisation_id", nullable = false, updatable = false) private UUID organisationId = Organisations.current();
     @Column(name = "client_id", nullable = false, updatable = false) private UUID clientId;
     @Enumerated(EnumType.STRING) @Column(name = "invoice_type", nullable = false, updatable = false) private Type invoiceType;
@@ -82,6 +99,26 @@ public class Invoice extends BaseEntity {
     @Column(name = "note_reason") private String noteReason;
     @Column(name = "supply_date") private LocalDate supplyDate;
     @Column(name = "advance_received_on") private LocalDate advanceReceivedOn;
+
+    @Enumerated(EnumType.STRING) @Column(name = "gst_treatment", nullable = false) private GstTreatment gstTreatment = GstTreatment.REGULAR;
+    @Column(name = "shipping_bill_no") private String shippingBillNo;
+    @Column(name = "shipping_bill_date") private LocalDate shippingBillDate;
+    @Column(name = "port_code") private String portCode;
+
+    public GstTreatment getGstTreatment() { return gstTreatment; }
+    public String getShippingBillNo() { return shippingBillNo; }
+    public LocalDate getShippingBillDate() { return shippingBillDate; }
+    public String getPortCode() { return portCode; }
+
+    void setGstTreatment(GstTreatment t) {
+        this.gstTreatment = t;
+    }
+
+    void setShippingBill(String number, LocalDate date, String port) {
+        this.shippingBillNo = number;
+        this.shippingBillDate = date;
+        this.portCode = port;
+    }
 
     public LocalDate getSupplyDate() { return supplyDate; }
     public LocalDate getAdvanceReceivedOn() { return advanceReceivedOn; }

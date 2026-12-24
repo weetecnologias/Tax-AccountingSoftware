@@ -25,7 +25,7 @@ class BillReaderTest {
 
     @Test
     void doesNotGuess() {
-        BillReader.Bill mixed = BillReader.extract("GSTIN " + SUPPLIER + "\nInvoice No. 77 dated 1 Jun 2026\nSub Total 1,000.00\nIGST 117.37\nTotal 1,200.00", Set.of(SUPPLIER), true);
+        BillReader.Bill mixed = BillReader.extract("GSTIN " + SUPPLIER + "\nInvoice No. 77 dated 1 Jun 2026\nSub Total 10,000.00\nIGST 1,170.00\nTotal 12,000.00", Set.of(SUPPLIER), true);
         assertThat(mixed.supplierGstin()).as("the client's own number is not the supplier").isNull();
         assertThat(mixed.gstRate()).isNull();
         assertThat(mixed.checks()).anyMatch(c -> c.contains("several rates")).anyMatch(c -> c.contains("do not add up")).anyMatch(c -> c.contains("GSTIN"));

@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
 import { EmptyState, ErrorState, LoadingRows, StatusBadge } from "@/components/common";
+import { FormDialog } from "@/components/form-dialog";
 import { Button, Card, CardHeader, Dialog, Field, Input, Select, Table, Td, Th } from "@/components/ui";
 import { api } from "@/lib/api";
 import { applyServerErrors, nullIfBlank } from "@/lib/forms";
@@ -37,6 +38,7 @@ type Parsed = z.output<typeof schema>;
 export function RegistrationsTab({ clientId, editable }: { clientId: string; editable: boolean }) {
   const queryClient = useQueryClient();
   const [editing, setEditing] = useState<GstRegistration | "new" | null>(null);
+  const [lut, setLut] = useState<GstRegistration | null>(null);
   const q = useQuery({
     queryKey: ["client", clientId, "gst"],
     queryFn: () => api.get<GstRegistration[]>(`/clients/${clientId}/gst-registrations`),
@@ -59,7 +61,8 @@ export function RegistrationsTab({ clientId, editable }: { clientId: string; edi
                   <Td>{humanize(g.filingFrequency)}</Td>
                   <Td>{formatDate(g.effectiveDate)}</Td>
                   <Td><StatusBadge status={g.status} />{g.cancelledOn && <p className="text-xs text-muted">{formatDate(g.cancelledOn)}</p>}</Td>
-                  <Td className="text-right">
+                  <Td className="text-right whitespace-nowrap">
+                    <Button variant="ghost" size="sm" onClick={() => setLut(g)}>LUT</Button>
                     {editable && <Button variant="ghost" size="icon" aria-label={`Edit ${g.gstin}`} onClick={() => setEditing(g)}><Pencil className="h-4 w-4" /></Button>}
                   </Td>
                 </tr>
@@ -69,6 +72,7 @@ export function RegistrationsTab({ clientId, editable }: { clientId: string; edi
           {q.data?.length === 0 && <EmptyState title="No GST registrations" description="Add each GSTIN held by this client." />}
         </>
       )}
+      {lut && <LutDialog registration={lut} editable={editable} onClose={() => setLut(null)} />}
       {editing && (
         <RegistrationDialog clientId={clientId} existing={editing === "new" ? null : editing} onClose={() => setEditing(null)}
           onSaved={() => {
@@ -78,6 +82,24 @@ export function RegistrationsTab({ clientId, editable }: { clientId: string; edi
       )}
     </Card>
   );
+}
+
+type Lut = { financialYear: string; arn: string; filedOn: string };
+
+/** Letters of undertaking: needed before an export or SEZ supply without tax can be posted. */
+function LutDialog({ registration: g, editable, onClose }: { registration: GstRegistration; editable: boolean; onClose: () => void }) {
+  const queryClient = useQueryClient();
+  const q = useQuery({ queryKey: ["luts", g.id], queryFn: () => api.get<Lut[]>(`/gst/${g.id}/luts`) });
+  const list = q.isError ? <ErrorState error={q.error} onRetry={() => q.refetch()} /> : (
+    <ul className="space-y-1 text-sm sm:col-span-2">
+      {q.data?.map((l) => <li key={l.financialYear}><span className="font-medium">{l.financialYear}</span> · <span className="font-mono">{l.arn}</span> · filed {formatDate(l.filedOn)}</li>)}
+      {q.data?.length === 0 && <li className="text-muted">None recorded.</li>}
+    </ul>
+  );
+  if (!editable) return <Dialog open onOpenChange={(o) => !o && onClose()} title={`Letters of undertaking for ${g.gstin}`}>{list}</Dialog>;
+  return <FormDialog title={`Letter of undertaking for ${g.gstin}`} description="Form RFD-11, filed once a year on the GST portal. Exports and SEZ supplies without tax need it." onClose={onClose}
+    fields={[{ name: "financialYear", label: "Financial year", required: true, max: 7, hint: "For example 2026-27" }, { name: "arn", label: "Reference number (ARN)", required: true, max: 20 }, { name: "filedOn", label: "Filed on", type: "date", required: true }]}
+    onSubmit={async (v) => { queryClient.setQueryData(["luts", g.id], await api.put<Lut[]>(`/gst/${g.id}/luts`, v)); toast.success("Letter of undertaking recorded"); }}>{list}</FormDialog>;
 }
 
 function RegistrationDialog({ clientId, existing, onClose, onSaved }: {

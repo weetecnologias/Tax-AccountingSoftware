@@ -48,13 +48,19 @@ public class InwardService {
     private static final BigDecimal TOLERANCE = BigDecimal.ONE;
     private static final String CSV_HEADER = "supplier_gstin,supplier_name,doc_type,doc_number,doc_date,taxable,igst,cgst,sgst,cess,reverse_charge,itc_available";
 
-    public record InwardDoc(UUID id, LocalDate periodEnd, String supplierGstin, String supplierName, String docType, String docNumber, LocalDate docDate,
-                            boolean reverseCharge, boolean itcAvailable, String itcReason, String taxable, String igst, String cgst, String sgst, String cess,
-                            String matchStatus, String matchNote, UUID invoiceId, String invoiceNumber, String bookTax, boolean manualMatch, String imsAction, String imsRemark) {
+    /** {@code common}: used for taxable and exempt supplies, so rules 42 and 43 apply. */
+    public record Credit(String eligibility, String reason, boolean common, boolean capitalGoods, boolean partPrivate, boolean claimed) {
+        static Credit of(java.sql.ResultSet rs) throws java.sql.SQLException {
+            return new Credit(rs.getString("e"), rs.getString("reason"), rs.getBoolean("common"), rs.getBoolean("capital_goods"), rs.getBoolean("part_private"), rs.getBoolean("claimed"));
+        }
     }
 
-    public record BookOnly(UUID invoiceId, String number, LocalDate date, String supplier, String gstin, String taxable, String tax, String eligibility, String reason,
-                           boolean claimed) {
+    public record InwardDoc(UUID id, LocalDate periodEnd, String supplierGstin, String supplierName, String docType, String docNumber, LocalDate docDate,
+                            boolean reverseCharge, boolean itcAvailable, String itcReason, String taxable, String igst, String cgst, String sgst, String cess,
+                            String matchStatus, String matchNote, UUID invoiceId, String invoiceNumber, String bookTax, boolean manualMatch, String imsAction, String imsRemark, Credit credit) {
+    }
+
+    public record BookOnly(UUID invoiceId, String number, LocalDate date, String supplier, String gstin, String taxable, String tax, Credit credit) {
     }
 
     public record Reconciliation(LocalDate periodEnd, long matched, long mismatch, long probable, long missingInBooks, long missingIn2b, String taxIn2b, String taxMatched,
@@ -225,20 +231,21 @@ public class InwardService {
         LocalDate end = period.atEndOfMonth();
         clientOf(reg);
         List<InwardDoc> docs = jdbc.query("""
-                select d.*, coalesce(i.supplier_invoice_number, i.invoice_number) no, i.igst_total+i.cgst_total+i.sgst_total btax from gst_inward_docs d left join invoices i on i.id=d.invoice_id
+                select d.*, coalesce(i.supplier_invoice_number, i.invoice_number) no, i.igst_total+i.cgst_total+i.sgst_total btax, coalesce(x.eligibility,'ELIGIBLE') e, x.reason, x.common, x.capital_goods, x.part_private,
+                  x.claimed_filing_id is not null claimed from gst_inward_docs d left join invoices i on i.id=d.invoice_id left join itc_decisions x on x.invoice_id=i.id
                 where d.gst_registration_id=? and d.period_end=? order by d.match_status desc, d.supplier_name, d.doc_date""", (rs, n) -> new InwardDoc(rs.getObject("id", UUID.class), end,
                 rs.getString("supplier_gstin"), rs.getString("supplier_name"), rs.getString("doc_type"), rs.getString("doc_number"), rs.getObject("doc_date", LocalDate.class),
                 rs.getBoolean("reverse_charge"), rs.getBoolean("itc_available"), rs.getString("itc_reason"), Money.str(rs.getBigDecimal("taxable")), Money.str(rs.getBigDecimal("igst")),
                 Money.str(rs.getBigDecimal("cgst")), Money.str(rs.getBigDecimal("sgst")), Money.str(rs.getBigDecimal("cess")), rs.getString("match_status"), rs.getString("match_note"),
                 rs.getObject("invoice_id", UUID.class), rs.getString("no"), rs.getBigDecimal("btax") == null ? null : Money.str(rs.getBigDecimal("btax")), rs.getBoolean("manual_match"),
-                rs.getString("ims_action"), rs.getString("ims_remark")), reg, end);
+                rs.getString("ims_action"), rs.getString("ims_remark"), rs.getObject("invoice_id") == null ? null : Credit.of(rs)), reg, end);
         List<BookOnly> only = jdbc.query("""
-                select i.id, i.supplier_invoice_number, i.invoice_date, p.name, p.gstin, i.taxable_total, i.igst_total+i.cgst_total+i.sgst_total tax, coalesce(x.eligibility,'ELIGIBLE') e, x.reason,
+                select i.id, i.supplier_invoice_number, i.invoice_date, p.name, p.gstin, i.taxable_total, i.igst_total+i.cgst_total+i.sgst_total tax, coalesce(x.eligibility,'ELIGIBLE') e, x.reason, x.common, x.capital_goods, x.part_private,
                   x.claimed_filing_id is not null claimed from invoices i join parties p on p.id=i.party_id left join itc_decisions x on x.invoice_id=i.id
                 where i.gst_registration_id=? and i.status='POSTED' and i.invoice_type='PURCHASE' and not i.reverse_charge and i.invoice_date <= ? and i.igst_total+i.cgst_total+i.sgst_total > 0
                   and x.claimed_filing_id is null and not exists (select 1 from gst_inward_docs d where d.invoice_id=i.id and d.period_end <= ? and d.match_status in ('MATCHED','MISMATCH'))
                 order by i.invoice_date""", (rs, n) -> new BookOnly(rs.getObject(1, UUID.class), rs.getString(2), rs.getObject(3, LocalDate.class), rs.getString(4), rs.getString(5),
-                Money.str(rs.getBigDecimal(6)), Money.str(rs.getBigDecimal(7)), rs.getString(8), rs.getString(9), rs.getBoolean(10)), reg, end, end);
+                Money.str(rs.getBigDecimal(6)), Money.str(rs.getBigDecimal(7)), Credit.of(rs)), reg, end, end);
         BigDecimal all = Money.ZERO, matched = Money.ZERO;
         for (InwardDoc d : docs) {
             BigDecimal t = new BigDecimal(d.igst()).add(new BigDecimal(d.cgst())).add(new BigDecimal(d.sgst())).multiply(BigDecimal.valueOf(d.docType().equals("CREDIT_NOTE") ? -1 : 1));
@@ -293,17 +300,19 @@ public class InwardService {
     }
 
     @Transactional
-    public void eligibility(UUID invoiceId, String eligibility, String reason) {
+    public void eligibility(UUID invoiceId, String eligibility, String reason, boolean common, boolean capitalGoods, boolean partPrivate) {
         Map<String, Object> i = jdbc.queryForList("select i.client_id, d.claimed_filing_id from invoices i left join itc_decisions d on d.invoice_id=i.id where i.id=? and i.invoice_type='PURCHASE' and i.status='POSTED'", invoiceId)
                 .stream().findFirst().orElseThrow(() -> ApiException.notFound("Posted purchase invoice"));
         if (i.get("claimed_filing_id") != null) throw ApiException.conflict("ALREADY_CLAIMED", "Credit on this invoice is part of an approved GSTR-3B. Reopen the return, or reverse the credit in a later return.");
         String why = reason == null || reason.isBlank() ? null : reason.trim();
         if (!"ELIGIBLE".equals(eligibility) && why == null) throw ApiException.field("reason", "Give the reason, for example section 17(5) motor vehicle");
+        if (common && !"ELIGIBLE".equals(eligibility)) throw ApiException.field("common", "Credit that is not eligible is not shared");
         jdbc.update("""
-                insert into itc_decisions (invoice_id, organisation_id, client_id, eligibility, reason, decided_by) values (?,?,?,?,?,?)
-                on conflict (invoice_id) do update set eligibility=excluded.eligibility, reason=excluded.reason, decided_by=excluded.decided_by""", invoiceId, Organisations.current(),
-                i.get("client_id"), eligibility, why, CurrentUser.require().id());
-        audit.record("ITC_DECISION", "INVOICE", invoiceId, (UUID) i.get("client_id"), why == null ? Map.of("eligibility", eligibility) : Map.of("eligibility", eligibility, "reason", why));
+                insert into itc_decisions (invoice_id, organisation_id, client_id, eligibility, reason, decided_by, common, capital_goods, part_private) values (?,?,?,?,?,?,?,?,?)
+                on conflict (invoice_id) do update set eligibility=excluded.eligibility, reason=excluded.reason, decided_by=excluded.decided_by, common=excluded.common,
+                  capital_goods=excluded.capital_goods, part_private=excluded.part_private""", invoiceId, Organisations.current(),
+                i.get("client_id"), eligibility, why, CurrentUser.require().id(), common, common && capitalGoods, common && partPrivate);
+        audit.record("ITC_DECISION", "INVOICE", invoiceId, (UUID) i.get("client_id"), Map.of("eligibility", eligibility, "reason", why == null ? "" : why, "common", common, "capitalGoods", common && capitalGoods));
     }
 
     /** Rule 37: credit on purchase invoices unpaid for more than the allowed days. Payments are applied to the oldest invoice first. */
@@ -339,7 +348,7 @@ public class InwardService {
         public record ImsRequest(@NotBlank @Pattern(regexp = "NONE|ACCEPT|REJECT|PENDING") String action, @Size(max = 300) String remark) {
         }
 
-        public record EligibilityRequest(@NotBlank @Pattern(regexp = "ELIGIBLE|BLOCKED|INELIGIBLE") String eligibility, @Size(max = 300) String reason) {
+        public record EligibilityRequest(@NotBlank @Pattern(regexp = "ELIGIBLE|BLOCKED|INELIGIBLE") String eligibility, @Size(max = 300) String reason, Boolean common, Boolean capitalGoods, Boolean partPrivate) {
         }
 
         private final InwardService service;
@@ -388,7 +397,7 @@ public class InwardService {
         @ResponseStatus(HttpStatus.NO_CONTENT)
         @PreAuthorize("hasAuthority('TAX_WRITE')")
         public void eligibility(@PathVariable UUID invoiceId, @Valid @RequestBody EligibilityRequest r) {
-            service.eligibility(invoiceId, r.eligibility(), r.reason());
+            service.eligibility(invoiceId, r.eligibility(), r.reason(), Boolean.TRUE.equals(r.common()), Boolean.TRUE.equals(r.capitalGoods()), Boolean.TRUE.equals(r.partPrivate()));
         }
     }
 }

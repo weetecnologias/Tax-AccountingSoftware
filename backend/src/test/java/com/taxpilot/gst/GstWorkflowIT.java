@@ -167,6 +167,74 @@ class GstWorkflowIT extends AccountingTestSupport {
         assertThat(getJson("/api/v1/work/items?clientId=" + clientId + "&kind=TASK", accountant.token()).get(0).get("status").asString()).isEqualTo("DONE");
     }
 
+    private String special(P party, String date, String treatment, String price, int approval) throws Exception {
+        Map<String, Object> line = Map.of("description", "Cotton fabric", "hsnSac", "5208", "accountId", acct.get("4110"), "quantity", "1", "unitPrice", price, "gstRate", "18");
+        String id = read(mvc.perform(authed(post("/api/v1/invoices"), accountant.token()).content(body(Map.of("clientId", clientId, "invoiceType", "SALES", "partyId", party.id, "invoiceDate", date,
+                "gstRegistrationId", gstRegistrationId, "gstTreatment", treatment, "lines", List.of(line))))).andExpect(status().isCreated()).andReturn()).get("id").asString();
+        mvc.perform(authed(post("/api/v1/invoices/" + id + "/submit"), accountant.token())).andExpect(status().isOk());
+        mvc.perform(authed(post("/api/v1/invoices/" + id + "/approve"), partner.token())).andExpect(status().is(approval));
+        return id;
+    }
+
+    @Test
+    void exportsAndSezAreZeroRatedAndSharedCreditIsReversed() throws Exception {
+        P buyer = party("CUSTOMER", "Nordic Textiles AB", "29", false, "Storgatan 1, Stockholm, Sweden"), sez = party("CUSTOMER", "Zone Exports", "29", true, null), local = party("CUSTOMER", "Mehta Garments", "29", true, null);
+        P mill = party("VENDOR", "Laxmi Mills", "29", true, null);
+        mvc.perform(authed(post("/api/v1/invoices"), accountant.token()).content(body(Map.of("clientId", clientId, "invoiceType", "SALES", "partyId", sez.id, "invoiceDate", "2026-04-10", "gstRegistrationId", gstRegistrationId,
+                "gstTreatment", "EXPORT_LUT", "lines", List.of(Map.of("description", "x", "accountId", acct.get("4110"), "quantity", "1", "unitPrice", "1", "gstRate", "18")))))).andExpect(status().isBadRequest());
+        String lut = special(buyer, "2026-04-10", "EXPORT_LUT", "50000", 409); // no letter of undertaking yet
+        String luts = "/api/v1/gst/" + gstRegistrationId + "/luts";
+        mvc.perform(authed(put(luts), accountant.token()).content(body(Map.of("financialYear", "2026-28", "arn", "AD2904260000011", "filedOn", "2026-04-01")))).andExpect(status().isBadRequest());
+        mvc.perform(authed(put(luts), accountant.token()).content(body(Map.of("financialYear", "2026-27", "arn", "AD2904260000011", "filedOn", "2026-04-01")))).andExpect(status().isOk());
+        JsonNode posted = read(mvc.perform(authed(post("/api/v1/invoices/" + lut + "/approve"), partner.token())).andExpect(status().isOk()).andReturn());
+        assertThat(posted.get("grandTotal").asString()).isEqualTo("50000.00");
+        assertThat(posted.get("placeOfSupplyName").asString()).isEqualTo("Outside India");
+        String paid = special(buyer, "2026-04-11", "EXPORT_WITH_TAX", "10000", 200);
+        special(sez, "2026-04-12", "SEZ_WITH_TAX", "20000", 200);
+        mvc.perform(authed(put("/api/v1/invoices/" + paid + "/shipping-bill"), accountant.token()).content(body(Map.of("number", "1234567", "date", "2026-04-09", "portCode", "INNSA1")))).andExpect(status().isBadRequest());
+        mvc.perform(authed(put("/api/v1/invoices/" + paid + "/shipping-bill"), accountant.token()).content(body(Map.of("number", "1234567", "date", "2026-04-13", "portCode", "innsa1")))).andExpect(status().isOk());
+        assertThatThrownBy(() -> db.update("update invoices set gst_treatment='REGULAR' where id=?::uuid", paid)).hasStackTraceContaining("immutable");
+        invoice("SALES", local, "2026-04-14", null, "5208", "20000", "0", null); // exempt: one fifth of turnover
+        mvc.perform(authed(get("/api/v1/invoices/" + paid + "/pdf"), accountant.token())).andExpect(status().isOk());
+
+        // 1,800 of input credit and 6,000 of capital goods credit, both shared with exempt supplies
+        String inputs = invoice("PURCHASE", mill, "2026-04-05", "M-1", "5205", "10000", "18", null), machine = invoice("PURCHASE", mill, "2026-04-06", "M-2", "8446", "33333.33", "18", null);
+        String csv = "supplier_gstin,supplier_name,doc_type,doc_number,doc_date,taxable,igst,cgst,sgst,cess,reverse_charge,itc_available\n" + mill.gstin + ",Laxmi Mills,INVOICE,M-1,2026-04-05,10000,0,900,900,0,N,Y\n"
+                + mill.gstin + ",Laxmi Mills,INVOICE,M-2,2026-04-06,33333.33,0,3000,3000,0,N,Y\n";
+        mvc.perform(multipart("/api/v1/gst/" + gstRegistrationId + "/gstr2b?period=2026-04").file(new MockMultipartFile("file", "2b.csv", "text/csv", csv.getBytes())).header("Authorization", "Bearer " + accountant.token())).andExpect(status().isOk());
+        mvc.perform(authed(put("/api/v1/gst/itc/" + inputs), accountant.token()).content(body(Map.of("eligibility", "BLOCKED", "reason", "x", "common", true)))).andExpect(status().isBadRequest());
+        mvc.perform(authed(put("/api/v1/gst/itc/" + inputs), accountant.token()).content(body(Map.of("eligibility", "ELIGIBLE", "common", true, "partPrivate", true)))).andExpect(status().isNoContent());
+        mvc.perform(authed(put("/api/v1/gst/itc/" + machine), accountant.token()).content(body(Map.of("eligibility", "ELIGIBLE", "common", true, "capitalGoods", true)))).andExpect(status().isNoContent());
+
+        JsonNode g1 = prepare("GSTR1", "2026-04-01", "2026-04-30", Map.of());
+        assertThat(figure(g1, "Total tax")).isEqualTo("5400.00");
+        act(g1, "submit", accountant.token(), Map.of());
+        act(g1, "approve", partner.token(), Map.of());
+        JsonNode up = read(mvc.perform(authed(get("/api/v1/returns/" + g1.get("id").asString() + "/export?format=JSON"), accountant.token())).andExpect(status().isOk()).andReturn());
+        assertThat(up.get("exp")).hasSize(2);
+        JsonNode wpay = up.get("exp").valueStream().filter(x -> x.get("exp_typ").asString().equals("WPAY")).findFirst().orElseThrow().get("inv").get(0);
+        assertThat(wpay.get("sbpcode").asString()).isEqualTo("INNSA1");
+        assertThat(wpay.get("itms").get(0).get("iamt").decimalValue()).isEqualByComparingTo("1800");
+        assertThat(up.get("b2b").get(0).get("inv").get(0).get("inv_typ").asString()).isEqualTo("SEWP");
+
+        // exempt 20,000 of 1,00,000: D1 = 360, D2 = 5% of 1,800 = 90, Te = 6,000 / 60 × 20% = 20
+        JsonNode g3 = prepare("GSTR3B", "2026-04-01", "2026-04-30", Map.of());
+        assertThat(figure(g3, "Output tax")).isEqualTo("5400.00");
+        assertThat(g3.get("data").get("values").get("commonCredit").get("total").get("cgst").asString()).isEqualTo("235.00");
+        assertThat(g3.get("data").get("values").get("itc").get("cgst").asString()).isEqualTo("3665.00");
+        act(g3, "submit", accountant.token(), Map.of());
+        act(g3, "approve", partner.token(), Map.of());
+        act(g3, "filed", accountant.token(), Map.of("filedOn", "2026-05-20", "referenceNo", "AA290426000002X"));
+        assertThat(db.queryForObject("select sum(l.debit) from journal_entry_lines l join journal_entries j on j.id=l.journal_entry_id join ledger_accounts a on a.id=l.account_id where j.client_id=?::uuid and j.reference='GSTR3B-2026-04-30' and a.code='5590'",
+                BigDecimal.class, clientId)).isEqualByComparingTo("470");
+        // capital goods keep reversing in later months; without turnover the last known exempt share is used
+        JsonNode may = prepare("GSTR3B", "2026-05-01", "2026-05-31", Map.of());
+        assertThat(may.get("data").get("values").get("commonCredit").get("total").get("cgst").asString()).isEqualTo("10.00");
+        JsonNode year = prepare("GSTR9", "2026-04-01", "2027-03-31", Map.of());
+        assertThat(figure(year, "Turnover (books)")).isEqualTo("100000.00");
+        assertThat(year.get("data").get("sections").toString()).contains("Rule 42: exempt share for the whole year", "5A Exports without payment of tax");
+    }
+
     @Test
     void setOffFollowsTheStatutoryOrder() {
         BigDecimal[] owed = {bd("100"), bd("300"), bd("300")}, credit = {bd("400"), bd("250"), bd("50")};

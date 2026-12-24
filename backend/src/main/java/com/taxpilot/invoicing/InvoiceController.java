@@ -112,4 +112,10 @@ public class InvoiceController {
     public InvoiceDto cancel(@PathVariable UUID id) {
         return service.cancel(id);
     }
+
+    @org.springframework.web.bind.annotation.PutMapping("/{id}/shipping-bill")
+    @PreAuthorize("hasAuthority('ACCOUNTING_WRITE')")
+    public InvoiceDto shippingBill(@PathVariable UUID id, @jakarta.validation.Valid @org.springframework.web.bind.annotation.RequestBody InvoiceService.ShippingBill r) {
+        return service.shippingBill(id, r);
+    }
 }

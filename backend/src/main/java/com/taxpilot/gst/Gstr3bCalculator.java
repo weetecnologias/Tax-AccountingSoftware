@@ -41,8 +41,10 @@ public class Gstr3bCalculator implements FilingCalculator {
     private final JdbcTemplate jdbc;
     private final JsonMapper json;
     private final JournalService journals;
+    private final CommonCredit common;
 
-    public Gstr3bCalculator(GstData data, RuleService rules, JdbcTemplate jdbc, JsonMapper json, JournalService journals) {
+    public Gstr3bCalculator(GstData data, RuleService rules, JdbcTemplate jdbc, JsonMapper json, JournalService journals, CommonCredit common) {
+        this.common = common;
         this.data = data;
         this.rules = rules;
         this.jdbc = jdbc;
@@ -87,15 +89,15 @@ public class Gstr3bCalculator implements FilingCalculator {
 
         // 3.1 outward supplies
         List<Line> out = data.lines(s.gstRegistrationId(), s.from(), s.to(), true);
-        Tax taxable = GstData.sum(out.stream().filter(l -> l.rate().signum() > 0));
-        BigDecimal nil = GstData.sum(out.stream().filter(l -> l.rate().signum() == 0)).taxable();
+        Tax taxable = GstData.sum(out.stream().filter(l -> l.rate().signum() > 0 && !l.zeroRated())), zeroRated = GstData.sum(out.stream().filter(Line::zeroRated));
+        BigDecimal nil = GstData.sum(out.stream().filter(Line::nil)).taxable(), otherExempt = s.amount("otherExempt");
         List<Line> in = data.lines(s.gstRegistrationId(), s.from(), s.to(), false);
         Tax rcm = GstData.sum(in.stream().filter(Line::reverseCharge));
         r.section("3.1 Outward supplies and reverse charge", "Nature|#Taxable value|#IGST|#CGST|#SGST", List.of(
-                row("(a) Taxable supplies", taxable), row("(c) Nil rated and exempt", new Tax(nil, Money.ZERO, Money.ZERO, Money.ZERO)),
-                row("(d) Inward supplies under reverse charge", rcm)), "Zero-rated exports (b) and non-GST supplies (e) are not recorded separately in the books. Check them before filing.");
+                row("(a) Taxable supplies", taxable), row("(b) Zero-rated supplies: exports and SEZ", zeroRated), row("(c) Nil rated and exempt", new Tax(nil, Money.ZERO, Money.ZERO, Money.ZERO)),
+                row("(d) Inward supplies under reverse charge", rcm)), "Non-GST supplies (e) are not recorded separately in the books. Check them before filing.");
         Map<String, Tax> unregistered = new java.util.TreeMap<>();
-        out.stream().filter(l -> l.gstin() == null && l.inter() && l.rate().signum() > 0).forEach(l -> unregistered.merge(l.pos(), l.tax().times(l.sign()), Tax::plus));
+        out.stream().filter(l -> l.gstin() == null && l.inter() && l.rate().signum() > 0 && !l.zeroRated()).forEach(l -> unregistered.merge(l.pos(), l.tax().times(l.sign()), Tax::plus));
         r.section("3.2 Inter-state supplies to unregistered persons", "Place of supply|#Taxable value|#IGST", unregistered.entrySet().stream()
                 .map(e -> List.of(Gstr1Calculator.state(e.getKey()), Money.str(e.getValue().taxable()), Money.str(e.getValue().igst()))).toList(), null);
 
@@ -136,16 +138,20 @@ public class Gstr3bCalculator implements FilingCalculator {
         }
         Tax debitNotes = GstData.sum(in.stream().filter(l -> l.note() && !l.reverseCharge())).times(-1);
         Tax reversal = heads(s, "reversal"), reclaim = heads(s, "reclaim");
-        Tax net = normal.plus(rcmCredit).plus(reclaim).minus(debitNotes).minus(reversal);
+        Map<String, Object> v = new LinkedHashMap<>();
+        BigDecimal exempt = nil.add(otherExempt), turnover = taxable.taxable().add(zeroRated.taxable()).add(exempt);
+        v.put("turnover", Map.of("exempt", Money.str(exempt), "total", Money.str(turnover)));
+        Tax shared = common.reversal(s, rules.resolve(CommonCredit.RULE, s.to()), claimed, exempt, turnover, r, v);
+        Tax net = normal.plus(rcmCredit).plus(reclaim).minus(debitNotes).minus(reversal).minus(shared);
         r.section("4. Input tax credit", "Particulars|#IGST|#CGST|#SGST", List.of(itc("(A)(3) Reverse charge", rcmCredit), itc("(A)(5) All other credit in GSTR-2B", normal.plus(reclaim)),
-                itc("(B) Reversed: supplier credits through our debit notes", debitNotes), itc("(B) Reversed: rules 37, 42, 43 and others (entered)", reversal), itc("(C) Net credit", net),
+                itc("(B) Reversed: supplier credits through our debit notes", debitNotes), itc("(B)(1) Reversed: rules 42 and 43 (worked out)", shared), itc("(B) Reversed: rule 37 and others (entered)", reversal), itc("(C) Net credit", net),
                 itc("(D) Not claimed: blocked or not available", blocked), itc("Not claimed: awaiting GSTR-2B or IMS", waiting), itc("Not claimed: time limit passed", lapsed)), null);
         r.section("Credit not taken this period", "Supplier|Invoice|Date|#IGST|#CGST|#SGST|Reason", notClaimed, null);
 
         // 6.1 set-off: IGST credit first, then CGST and SGST credit against their own head and IGST
         Tax opening = opening(s);
         BigDecimal[] credit = {opening.igst().add(net.igst()), opening.cgst().add(net.cgst()), opening.sgst().add(net.sgst())};
-        BigDecimal[] owed = {taxable.igst(), taxable.cgst(), taxable.sgst()};
+        BigDecimal[] owed = {taxable.igst().add(zeroRated.igst()), taxable.cgst(), taxable.sgst()};
         BigDecimal[] adjust = new BigDecimal[3]; // negative credit or liability is carried as a payable or credit
         for (int i = 0; i < 3; i++) {
             adjust[i] = Money.ZERO;
@@ -172,9 +178,9 @@ public class Gstr3bCalculator implements FilingCalculator {
         if (days > 0) {
             interestAmt = cashTax.multiply(interest.num("latePayment")).multiply(BigDecimal.valueOf(days)).divide(new BigDecimal("36500"), 2, RoundingMode.HALF_UP);
             boolean nilReturn = out.isEmpty() && in.isEmpty();
-            BigDecimal turnover = jdbc.queryForList("select previous_turnover from client_tax_profiles where client_id = ? and previous_turnover is not null", BigDecimal.class, s.clientId()).stream().findFirst().orElse(null);
-            if (turnover == null && !nilReturn) r.warnings().add("Previous year turnover is not recorded, so the highest late fee cap was used");
-            String cap = nilReturn ? "capNil" : turnover == null || turnover.compareTo(new BigDecimal("50000000")) > 0 ? "capAbove5Cr" : turnover.compareTo(new BigDecimal("15000000")) > 0 ? "capUpTo5Cr" : "capUpTo1_5Cr";
+            BigDecimal previousTurnover = jdbc.queryForList("select previous_turnover from client_tax_profiles where client_id = ? and previous_turnover is not null", BigDecimal.class, s.clientId()).stream().findFirst().orElse(null);
+            if (previousTurnover == null && !nilReturn) r.warnings().add("Previous year turnover is not recorded, so the highest late fee cap was used");
+            String cap = nilReturn ? "capNil" : previousTurnover == null || previousTurnover.compareTo(new BigDecimal("50000000")) > 0 ? "capAbove5Cr" : previousTurnover.compareTo(new BigDecimal("15000000")) > 0 ? "capUpTo5Cr" : "capUpTo1_5Cr";
             lateFee = fee.num(nilReturn ? "perDayNil" : "perDay").multiply(BigDecimal.valueOf(days)).min(fee.num(cap)).setScale(2);
         } else if (LocalDate.now().isAfter(dueDate) && s.text("filingDate").isEmpty()) {
             r.warnings().add("The due date " + dueDate.format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy", java.util.Locale.ENGLISH)) + " has passed. Enter the planned filing date to compute interest and late fee.");
@@ -183,7 +189,7 @@ public class Gstr3bCalculator implements FilingCalculator {
         r.section("Credit balance", "Head|#Opening|#Added|#Closing", List.of(
                 List.of("IGST", Money.str(opening.igst()), Money.str(net.igst()), Money.str(credit[0])), List.of("CGST", Money.str(opening.cgst()), Money.str(net.cgst()), Money.str(credit[1])),
                 List.of("SGST", Money.str(opening.sgst()), Money.str(net.sgst()), Money.str(credit[2]))), null);
-        r.figure("Output tax", taxable.tax()).figure("Credit used", off.total()).figure("Payable in cash", cashTax).figure("Interest and late fee", interestAmt.add(lateFee))
+        r.figure("Output tax", taxable.tax().add(zeroRated.tax())).figure("Credit used", off.total()).figure("Payable in cash", cashTax).figure("Interest and late fee", interestAmt.add(lateFee))
                 .figure("Credit carried forward", credit[0].add(credit[1]).add(credit[2]));
 
         // checks
@@ -192,12 +198,11 @@ public class Gstr3bCalculator implements FilingCalculator {
         String filed1 = jdbc.queryForList("select data->'values'->>'taxable' from tax_filings where gst_registration_id=? and filing_type='GSTR1' and period_end=? and status in ('APPROVED','FILED') order by revision_no desc limit 1",
                 String.class, s.gstRegistrationId(), s.to()).stream().findFirst().orElse(null);
         if (filed1 == null) r.warnings().add("GSTR-1 for this period is not approved yet");
-        else if (new BigDecimal(filed1).compareTo(taxable.taxable().add(nil)) != 0) r.warnings().add("Outward supplies differ from the approved GSTR-1 (Rs. " + filed1 + ")");
+        else if (new BigDecimal(filed1).compareTo(taxable.taxable().add(zeroRated.taxable()).add(nil)) != 0) r.warnings().add("Outward supplies differ from the approved GSTR-1 (Rs. " + filed1 + ")");
         if (opening == null || s.text("openingSource").isEmpty() && previous(s) == null && opening.tax().signum() == 0) {
             r.warnings().add("There is no earlier GSTR-3B in TaxPilot. Enter the opening credit from the electronic credit ledger if there is any.");
         }
 
-        Map<String, Object> v = new LinkedHashMap<>();
         v.put("claimed", claimed);
         v.put("closing", Map.of("igst", Money.str(credit[0]), "cgst", Money.str(credit[1]), "sgst", Money.str(credit[2])));
         v.put("cash", Map.of("igst", Money.str(cash[0]), "cgst", Money.str(cash[1]), "sgst", Money.str(cash[2])));
@@ -205,7 +210,7 @@ public class Gstr3bCalculator implements FilingCalculator {
         v.put("rcm", Map.of("igst", Money.str(rcm.igst()), "cgst", Money.str(rcm.cgst()), "sgst", Money.str(rcm.sgst())));
         v.put("interest", Money.str(interestAmt));
         v.put("lateFee", Money.str(lateFee));
-        v.put("outward", Map.of("taxable", Money.str(taxable.taxable()), "nil", Money.str(nil), "igst", Money.str(taxable.igst()), "cgst", Money.str(taxable.cgst()), "sgst", Money.str(taxable.sgst())));
+        v.put("outward", Map.of("taxable", Money.str(taxable.taxable()), "nil", Money.str(nil), "zeroRated", Money.str(zeroRated.taxable()), "igst", Money.str(taxable.igst().add(zeroRated.igst())), "cgst", Money.str(taxable.cgst()), "sgst", Money.str(taxable.sgst())));
         v.put("itc", Map.of("igst", Money.str(net.igst()), "cgst", Money.str(net.cgst()), "sgst", Money.str(net.sgst())));
         return r.with(v);
     }
@@ -310,6 +315,13 @@ public class Gstr3bCalculator implements FilingCalculator {
             }
             if (d.signum() > 0) lines.add(new JournalLineRequest(account(s.clientId(), out[c]), Money.str(d), null, "Output tax set off"));
             if (k.signum() > 0) lines.add(new JournalLineRequest(account(s.clientId(), in[c]), null, Money.str(k), "Input credit used"));
+        }
+        // Credit lost under rules 42 and 43 becomes a cost.
+        Tax lost = CommonCredit.heads(values.path("commonCredit").path("total"));
+        if (lost.tax().signum() > 0) {
+            lines.add(new JournalLineRequest(account(s.clientId(), "5590"), Money.str(lost.tax()), null, "GST credit reversed under rules 42 and 43"));
+            BigDecimal[] h = {lost.igst(), lost.cgst(), lost.sgst()};
+            for (int c = 0; c < 3; c++) if (h[c].signum() > 0) lines.add(new JournalLineRequest(account(s.clientId(), in[c]), null, Money.str(h[c]), "Credit reversed under rules 42 and 43"));
         }
         if (lines.isEmpty()) return;
         journals.create(new JournalRequest(s.clientId(), s.to(), JournalEntry.Type.GENERAL, "GST credit set off against output tax, GSTR-3B for period ending " + s.to(),

@@ -84,13 +84,15 @@ public class EInvoiceService {
         if (!outward || !"POSTED".equals(i.get("status"))) problems.add("Only posted sales invoices and credit notes can be exported");
         if (i.get("sgstin") == null) problems.add("The invoice has no GSTIN of the seller");
         if (pin((String) i.get("saddr")) == null) problems.add("Add the principal place with its PIN code to the client's GST registration");
-        if (pin((String) i.get("baddr")) == null) problems.add("Add the customer's address with its PIN code");
+        boolean export = "96".equals(i.get("place_of_supply"));
+        if (export && i.get("baddr") == null) problems.add("Add the customer's address");
+        if (!export && pin((String) i.get("baddr")) == null) problems.add("Add the customer's address with its PIN code");
         long noHsn = jdbc.queryForObject("select count(*) from invoice_lines where invoice_id=? and hsn_sac is null", Long.class, id);
         if (noHsn > 0) problems.add(noHsn + " line(s) have no HSN / SAC");
-        if (i.get("bgstin") == null) notes.add("E-invoices are for registered customers; this customer has no GSTIN");
+        if (i.get("bgstin") == null && !export) notes.add("E-invoices are for registered customers; this customer has no GSTIN");
         if (turnover == null) notes.add("Record the previous year's turnover in the tax profile to know whether e-invoicing applies");
         boolean goods = jdbc.queryForObject("select count(*) from invoice_lines where invoice_id=? and hsn_sac not like '99%'", Long.class, id) > 0;
-        return new PortalStatus(id, outward && i.get("bgstin") != null && turnover != null && turnover.compareTo(limits.num("einvoiceTurnover")) > 0,
+        return new PortalStatus(id, outward && (i.get("bgstin") != null || export) && turnover != null && turnover.compareTo(limits.num("einvoiceTurnover")) > 0,
                 outward && goods && ((BigDecimal) i.get("grand_total")).compareTo(limits.num("ewayBillValue")) > 0, problems, notes, (String) i.get("irn"), (String) i.get("ack_no"),
                 date(i.get("ack_date")), (String) i.get("eway_bill_no"), date(i.get("eway_valid_until")));
     }
@@ -101,7 +103,7 @@ public class EInvoiceService {
         if (!st.problems().isEmpty()) throw ApiException.conflict("INCOMPLETE", String.join("; ", st.problems()));
         Map<String, Object> i = load(id);
         boolean eway = "EWAY".equals(kind);
-        if (!eway && i.get("bgstin") == null) throw ApiException.conflict("NOT_REGISTERED", "E-invoices need a customer GSTIN");
+        if (!eway && i.get("bgstin") == null && !"96".equals(i.get("place_of_supply"))) throw ApiException.conflict("NOT_REGISTERED", "E-invoices need a customer GSTIN");
         if (eway && (t.distanceKm() == null || t.distanceKm() < 1 || t.distanceKm() > 4000)) throw ApiException.field("distanceKm", "Enter the distance in kilometres (1 to 4000)");
         String vehicle = t.vehicleNo() == null ? "" : t.vehicleNo().toUpperCase().replaceAll("[^A-Z0-9]", "");
         if (eway && vehicle.isBlank() && (t.transporterId() == null || t.transporterId().isBlank())) throw ApiException.field("vehicleNo", "Enter the vehicle number or the transporter ID");
@@ -113,12 +115,25 @@ public class EInvoiceService {
     private static Map<String, Object> einvoice(Map<String, Object> i, List<Map<String, Object>> lines) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("Version", "1.1");
-        m.put("TranDtls", Map.of("TaxSch", "GST", "SupTyp", "B2B", "RegRev", "N", "IgstOnIntra", "N"));
+        m.put("TranDtls", Map.of("TaxSch", "GST", "SupTyp", switch ((String) i.get("gst_treatment")) {
+            case "EXPORT_WITH_TAX" -> "EXPWP";
+            case "EXPORT_LUT" -> "EXPWOP";
+            case "SEZ_WITH_TAX" -> "SEZWP";
+            case "SEZ_LUT" -> "SEZWOP";
+            case "DEEMED_EXPORT" -> "DEXP";
+            default -> "B2B";
+        }, "RegRev", "N", "IgstOnIntra", "N"));
         m.put("DocDtls", Map.of("Typ", "SALES".equals(i.get("invoice_type")) ? "INV" : "CRN", "No", i.get("invoice_number"), "Dt", date(i.get("invoice_date")).format(SLASH)));
         m.put("SellerDtls", party(i, "sgstin", "legal_name", "saddr", "sstate"));
         Map<String, Object> buyer = party(i, "bgstin", "buyer", "baddr", "bstate");
         buyer.put("Pos", i.get("place_of_supply"));
+        if ("96".equals(i.get("place_of_supply"))) {
+            buyer.put("Gstin", "URP");
+            buyer.put("Pin", 999999);
+            buyer.put("Stcd", "96");
+        }
         m.put("BuyerDtls", buyer);
+        if (i.get("shipping_bill_no") != null) m.put("ExpDtls", Map.of("ShipBNo", i.get("shipping_bill_no"), "ShipBDt", date(i.get("shipping_bill_date")).format(SLASH), "Port", i.get("port_code")));
         List<Map<String, Object>> items = new ArrayList<>();
         for (Map<String, Object> l : lines) {
             String hsn = (String) l.get("hsn_sac");
@@ -166,7 +181,8 @@ public class EInvoiceService {
         Map<String, Object> b = new LinkedHashMap<>();
         b.put("userGstin", i.get("sgstin"));
         b.put("supplyType", "O");
-        b.put("subSupplyType", 1);
+        boolean export = "96".equals(i.get("place_of_supply"));
+        b.put("subSupplyType", export ? 3 : 1);
         b.put("docType", "INV");
         b.put("docNo", i.get("invoice_number"));
         b.put("docDate", date(i.get("invoice_date")).format(SLASH));
@@ -180,7 +196,7 @@ public class EInvoiceService {
         b.put("toGstin", i.get("bgstin") == null ? "URP" : i.get("bgstin"));
         b.put("toTrdName", i.get("buyer"));
         b.put("toAddr1", i.get("baddr"));
-        b.put("toPincode", pin((String) i.get("baddr")));
+        b.put("toPincode", export ? 999999 : pin((String) i.get("baddr")));
         b.put("toStateCode", Integer.valueOf((String) i.get("place_of_supply")));
         b.put("actualToStateCode", Integer.valueOf((String) (i.get("bstate") == null ? i.get("place_of_supply") : i.get("bstate"))));
         b.put("totalValue", i.get("taxable_total"));
