@@ -53,11 +53,26 @@ TaxPilot does not read notifications from government sites by itself. Someone mu
 The team cannot post, change, approve or file anything. A check that depends on a tax rule nobody has approved is skipped and shown as not checked.
 Text that the AI wrote is marked. Amounts in it that were not in the records are listed under "Check before relying on this".
 
+## GST, month by month
+
+**GST & Income Tax → Returns** lists the steps for the chosen GSTIN and month (or quarter), what is done, and what comes next.
+
+1. **Enter and post the invoices.** Returns are calculated from posted invoices only. Drafts are left out, and the step says how many there are.
+2. **GSTR-1.** Prepare, check, send for approval. After approval, download the portal file, take it through the GST offline tool to the
+   portal, file there, and record the filing with its acknowledgement number.
+3. **GSTR-2B.** Download the JSON file from the GST portal and upload it. TaxPilot compares it with the purchases. Credit is given only on
+   purchases that suppliers reported.
+4. **GSTR-3B.** Prepare, check, approve. There is no upload file: enter the figures on the portal, pay and file there, then record the filing
+   and the challan.
+
+If invoices or GSTR-2B change after a return was calculated, the step says so and the return must be calculated again.
+Returns can be prepared only for active clients. TaxPilot does not file on the portal.
+
 ## Workflows
 
 | Work | Steps |
 |---|---|
-| GST month | Invoices → approve → upload GSTR-2B → fix mismatches → prepare GSTR-1 and GSTR-3B → approve → share with client → file on the portal → record the ARN → record the challan |
+| GST month | See "GST, month by month" above |
 | E-invoice, e-way bill | Posted invoice → download the file → upload on the portal → record the numbers |
 | TDS on salaries | Add employees and their declarations → **Record this month** → challan → "TDS statement: salaries" → approve → download the text file → check it in the File Validation Utility → record filing |
 | Payments to non-residents | Vendor under Books → its country, status, residency certificate and Form 41 in **TDS & TCS** → payment with the treaty rate → challan → "TDS statement: non-residents" |
