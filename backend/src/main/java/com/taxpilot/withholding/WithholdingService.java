@@ -316,6 +316,7 @@ public class WithholdingService implements FilingCalculator {
     @Override
     public byte[] portalFile(Scope s, JsonNode data) {
         if (!hasPortalFile(s.type(), s.to())) return null;
+        if (!CurrentUser.require().has("CLIENT_PII_READ")) throw ApiException.forbidden("NOT_ALLOWED", "This file contains full PANs, which your role cannot see");
         Map<UUID, List<TdsFile.Payee>> byChallan = new LinkedHashMap<>();
         jdbc.query("""
                 select w.*, coalesce(p.name, m.name) payee, coalesce(p.pan, substring(p.gstin from 3 for 10)) pan, m.pan_encrypted, v.parameters, n.* from withholding_entries w join tax_rule_versions v on v.id=w.rule_version_id

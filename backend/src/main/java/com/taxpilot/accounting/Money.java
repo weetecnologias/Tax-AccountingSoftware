@@ -21,7 +21,7 @@ public final class Money {
         }
         BigDecimal value;
         try {
-            value = new BigDecimal(raw.trim().replace(",", ""));
+            value = com.taxpilot.common.Numbers.parse(raw.replace(",", ""));
         } catch (NumberFormatException e) {
             throw ApiException.field(field, "Enter a valid amount");
         }

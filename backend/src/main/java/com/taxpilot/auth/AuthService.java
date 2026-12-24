@@ -45,10 +45,12 @@ public class AuthService {
     private final String dummyHash;
     private final JdbcTemplate jdbc;
     private final AccountService account;
+    private final AttemptGuard attempts;
 
     public AuthService(UserRepository users, UserSessionRepository sessions, LoginHistoryRepository loginHistory,
                        PasswordEncoder passwordEncoder, TokenService tokens, AuditService audit,
-                       TaxpilotProperties props, JdbcTemplate jdbc, AccountService account) {
+                       TaxpilotProperties props, JdbcTemplate jdbc, AccountService account, AttemptGuard attempts) {
+        this.attempts = attempts;
         this.account = account;
         this.jdbc = jdbc;
         this.users = users;
@@ -170,7 +172,9 @@ public class AuthService {
     public TokenService.IssuedToken changePassword(String currentPassword, String newPassword) {
         CurrentUser me = CurrentUser.require();
         User user = users.findById(me.id()).orElseThrow(() -> ApiException.notFound("User"));
+        AttemptGuard.requireUnlocked(user);
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash())) {
+            attempts.failed(user.getId());
             throw ApiException.field("currentPassword", "Current password is incorrect");
         }
         PasswordPolicy.check("newPassword", newPassword);

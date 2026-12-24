@@ -60,7 +60,7 @@ public class BillReader {
         this.jdbc = jdbc;
     }
 
-    @Transactional(readOnly = true)
+    /** Not in a transaction: reading a picture can take a minute and must not hold a database connection. */
     public Bill read(UUID clientId, MultipartFile file) {
         clients.findOpen(clientId);
         byte[] data;

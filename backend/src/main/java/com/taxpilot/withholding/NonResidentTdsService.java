@@ -163,9 +163,14 @@ public class NonResidentTdsService {
         return new Calc(p, rule, settings, surcharges, cess, act, treaty, rate, basis, base, tax, reason, form);
     }
 
+    /** A method, because a field read through Spring's wrapper of this class is always empty. */
+    public List<Country> countries() {
+        return countries;
+    }
+
     private static BigDecimal percent(String v) {
         try {
-            BigDecimal x = new BigDecimal(v.trim());
+            BigDecimal x = com.taxpilot.common.Numbers.parse(v);
             if (x.signum() < 0 || x.compareTo(HUNDRED) >= 0) throw new NumberFormatException();
             return x.setScale(3, RoundingMode.HALF_UP);
         } catch (NumberFormatException e) {
@@ -211,7 +216,7 @@ public class NonResidentTdsService {
 
         @GetMapping("/countries")
         List<Country> countries() {
-            return service.countries;
+            return service.countries();
         }
 
         @GetMapping("/non-residents")

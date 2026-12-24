@@ -369,7 +369,7 @@ public final class BankStatementParser {
             s = s.substring(0, s.length() - 2);
         }
         try {
-            BigDecimal v = new BigDecimal(s);
+            BigDecimal v = com.taxpilot.common.Numbers.parse(s);
             if (v.stripTrailingZeros().scale() > 2) {
                 throw ApiException.field("file", "Amount '" + truncate(raw, 30) + "' has more than two decimals");
             }

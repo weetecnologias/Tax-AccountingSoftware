@@ -53,6 +53,7 @@ class KycAndVersionsIT extends AccountingTestSupport {
         assertThat(list.get("items").get(0).get("status").asString()).isEqualTo("RECEIVED");
         assertThat(list.get("items").get(0).get("documentId").asString()).isEqualTo(v2);
 
+        kyc(partner.token(), "PAN", "VERIFIED", v1, null).andExpect(status().isBadRequest()); // checking the old version would vouch for the new one
         assertThat(getJson("/api/v1/clients/" + clientId + "/documents", partner.token()).get("totalItems").asInt()).isEqualTo(1);
         var versions = getJson("/api/v1/documents/" + v1 + "/versions", partner.token());
         assertThat(versions).hasSize(2);

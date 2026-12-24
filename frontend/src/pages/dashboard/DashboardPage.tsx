@@ -1,30 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, BookOpen, CheckCircle2, Clock, Copy, FileText, UserX, Users2 } from "lucide-react";
-import type { ReactNode } from "react";
+import { lazy, Suspense, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ErrorState, PageHeader, Skeleton } from "@/components/common";
 import { Card, CardHeader } from "@/components/ui";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDateTime, humanize } from "@/lib/utils";
 import type { DashboardSummary } from "@/types/api";
-
-const STATUS_COLORS: Record<string, string> = {
-  DRAFT: "#9aa5a0",
-  DOCUMENTS_PENDING: "#E9A23B",
-  UNDER_VERIFICATION: "#d4912f",
-  READY_FOR_APPROVAL: "#4f9d86",
-  ACTIVE: "#26846B",
-  ON_HOLD: "#c98a2c",
-  CLOSED: "#D9534F",
-  UPLOADED: "#E9A23B",
-  DUPLICATE_SUSPECTED: "#D9534F",
-  REVIEW_REQUIRED: "#d4912f",
-  APPROVED: "#26846B",
-  REJECTED: "#b94a47",
-  ARCHIVED: "#9aa5a0",
-};
+/** The chart library is large, so the figures show first and the charts follow. */
+const StatusChart = lazy(async () => ({ default: (await import("./charts")).StatusChart }));
+const UploadsChart = lazy(async () => ({ default: (await import("./charts")).UploadsChart }));
 
 function Metric({ label, value, icon, tone = "default", to }: {
   label: string; value: number; icon: ReactNode; tone?: "default" | "warning" | "danger" | "success"; to?: string;
@@ -103,29 +89,19 @@ export function DashboardPage() {
         <Card>
           <CardHeader title="Clients by status" description="Onboarding pipeline" />
           <div className="h-64 p-4">
-            {d && <StatusChart data={clientBars} />}
+            {d && <Suspense fallback={<Skeleton className="h-full" />}><StatusChart data={clientBars} /></Suspense>}
           </div>
         </Card>
         <Card>
           <CardHeader title="Documents by status" />
           <div className="h-64 p-4">
-            {d && <StatusChart data={docBars} />}
+            {d && <Suspense fallback={<Skeleton className="h-full" />}><StatusChart data={docBars} /></Suspense>}
           </div>
         </Card>
         <Card>
           <CardHeader title="Uploads, last 14 days" description="India Standard Time" />
           <div className="h-64 p-4">
-            {d && (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={uploads}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e7e4" />
-                  <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#69756F" }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: "#69756F" }} width={30} />
-                  <Tooltip cursor={{ fill: "#E8F3EE" }} />
-                  <Bar dataKey="count" name="Uploads" fill="#26846B" radius={[4, 4, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            )}
+            {d && <Suspense fallback={<Skeleton className="h-full" />}><UploadsChart data={uploads} /></Suspense>}
           </div>
         </Card>
         {can("AUDIT_READ") && (
@@ -147,21 +123,5 @@ export function DashboardPage() {
         )}
       </div>
     </div>
-  );
-}
-
-function StatusChart({ data }: { data: { status: string; label: string; count: number }[] }) {
-  return (
-    <ResponsiveContainer width="100%" height="100%">
-      <BarChart data={data} layout="vertical" margin={{ left: 20 }}>
-        <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#e2e7e4" />
-        <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: "#69756F" }} />
-        <YAxis type="category" dataKey="label" width={130} tick={{ fontSize: 11, fill: "#69756F" }} />
-        <Tooltip cursor={{ fill: "#E8F3EE" }} />
-        <Bar dataKey="count" name="Count" radius={[0, 4, 4, 0]}>
-          {data.map((e) => <Cell key={e.status} fill={STATUS_COLORS[e.status] ?? "#26846B"} />)}
-        </Bar>
-      </BarChart>
-    </ResponsiveContainer>
   );
 }

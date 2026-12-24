@@ -96,7 +96,7 @@ public class KeyRotation implements JobHandler {
         }
     }
 
-    public record Status(int currentKeyVersion, List<Integer> readableKeyVersions, long valuesOnOldKeys) {
+    public record Status(int currentKeyVersion, List<Integer> readableKeyVersions, long valuesOnOldKeys, boolean finished) {
     }
 
     @RestController
@@ -121,7 +121,10 @@ public class KeyRotation implements JobHandler {
         public Status status() {
             long old = tenants.asSystem(() -> COLUMNS.stream().mapToLong(c -> jdbc.queryForObject("select count(*) from " + c[0] + " where " + c[1]
                     + " is not null and get_byte(" + c[1] + ", 0) <> ?", Long.class, encryptor.currentVersion())).sum());
-            return new Status(encryptor.currentVersion(), encryptor.versions(), old);
+            // Files carry no key number in the database. Only a finished run with this key proves that all of them were done.
+            boolean finished = encryptor.versions().size() == 1 || tenants.asSystem(() -> jdbc.queryForObject("select exists (select 1 from jobs where type='REENCRYPT' and status='DONE' and result->>'keyVersion' = ?)"
+                    + " and not exists (select 1 from jobs where type <> 'REENCRYPT' and status in ('QUEUED','RUNNING'))", Boolean.class, String.valueOf(encryptor.currentVersion())));
+            return new Status(encryptor.currentVersion(), encryptor.versions(), old, finished);
         }
 
         @PostMapping("/re-encrypt")

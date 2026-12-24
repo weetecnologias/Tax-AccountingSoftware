@@ -220,7 +220,7 @@ public class ItemService {
     private static BigDecimal number(String raw, String field, int scale) {
         if (raw == null || raw.isBlank()) return null;
         try {
-            BigDecimal v = new BigDecimal(raw.trim());
+            BigDecimal v = com.taxpilot.common.Numbers.parse(raw);
             if (v.signum() < 0) throw ApiException.field(field, "Enter zero or a positive number");
             if (v.stripTrailingZeros().scale() > scale || v.precision() > 16) throw ApiException.field(field, "Use at most " + scale + " decimals");
             return v;

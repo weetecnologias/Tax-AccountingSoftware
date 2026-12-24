@@ -108,13 +108,23 @@ class SalaryAndNonResidentTdsIT extends AccountingTestSupport {
         assertThat(List.of(dd[4], dd[7], dd[8], dd[14], dd[18], dd[19], dd[23], dd[28])).containsExactly("1", pan, "ASHA NAIR", "1002", "31072026", "150000.00", "8233.00", "06082026");
         assertThat(List.of(noPan[7], noPan[31])).containsExactly("PANNOTAVBL", "C");
         assertThat(ravi).isNotEmpty();
+        assertThat(db.queryForObject("select count(*) from audit_logs where action='TDS_FILE_CREATED' and entity_id=?::uuid", Long.class, f.get("id").asString())).isEqualTo(1);
+        String viewer = createUser("VIEWER").token();
+        mvc.perform(authed(get(url), viewer)).andExpect(status().isForbidden()); // full PANs
+        // the file is refused once the books no longer match what was approved
+        employee("Late Joiner", randomPan('P'));
+        send(post(W + "/salaries/run"), Map.of("clientId", clientId, "eventDate", "2026-08-31"), 200);
+        assertThat(read(mvc.perform(authed(get(url), accountant.token())).andExpect(status().isConflict()).andReturn()).get("code").asString()).isEqualTo("BOOKS_CHANGED");
     }
 
     @Test
     void nonResidentTaxUsesTheLowerRateOnlyWithItsPapers() throws Exception {
+        assertThat(getJson(W + "/countries", accountant.token())).hasSizeGreaterThan(200);
         String pan = randomPan('C'), papers = nonResident("Northwind Inc", pan, Map.of("residencyValidTo", "2027-03-31", "form41Reference", "F41-1"));
         Map<String, Object> pay = new HashMap<>(Map.of("clientId", clientId, "partyId", papers, "ruleCode", "TDS.NR.ROYALTY", "eventDate", "2026-07-10", "amount", "1000000"));
         assertThat(send(post(W + "/non-residents/preview"), pay, 200).get("taxAmount").asString()).isEqualTo("208000.00"); // 20% + 4% cess
+        pay.put("treatyRate", "1e-600000000"); // must be refused at once
+        send(post(W + "/non-residents/preview"), pay, 400);
         pay.put("treatyRate", "10");
         JsonNode p = send(post(W + "/non-residents/preview"), pay, 200);
         assertThat(p.get("taxAmount").asString()).isEqualTo("100000.00");

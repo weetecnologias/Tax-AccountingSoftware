@@ -193,6 +193,59 @@ test("a return is prepared, approved by a partner and recorded as filed", async 
   expect(problems).toEqual([]);
 });
 
+test("salaries and a payment abroad are taxed on screen", async ({ browser, request }) => {
+  const vendor = await api(request, tokens.accountant, "POST", "/parties", { clientId, partyType: "VENDOR", name: "Northwind Inc", creditDays: 15 });
+  const { page, problems } = await open(browser);
+  await signIn(page, people.accountant);
+  await expect(page.getByRole("link", { name: "Clients", exact: true })).toBeVisible();
+  await page.goto(`/tax?clientId=${clientId}&tab=tds`);
+  const dialog = page.getByRole("dialog");
+
+  await page.getByRole("button", { name: "Employee", exact: true }).click();
+  await dialog.getByLabel("Name as on PAN").fill("Divya Pillai");
+  await dialog.getByLabel("PAN", { exact: true }).fill("ABCPD1234E");
+  await dialog.getByLabel(/Monthly salary/).fill("1,50,000");
+  await expect(dialog.getByLabel(/80C investments/)).toHaveCount(0);
+  await dialog.getByLabel(/Tax regime/).selectOption("OLD");
+  await dialog.getByLabel(/80C investments/).fill("150000");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText("Divya Pillai")).toBeVisible();
+  await expect(page.locator("body")).not.toContainText("ABCPD1234E");
+
+  await page.getByRole("button", { name: "One payment" }).click();
+  await dialog.getByLabel("Employee").selectOption({ label: "Divya Pillai" });
+  await dialog.getByLabel(/Gross amount/).fill("1,50,000");
+  await expect(dialog.getByText(/TDS ₹[\d,.]+ \(/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Record this month" }).click();
+  await dialog.getByRole("button", { name: "Record" }).click();
+  await expect(page.getByText("Salary", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Payee", exact: true }).click();
+  await dialog.getByLabel("Vendor").selectOption(vendor.id);
+  await choose(dialog.getByLabel("Country of residence"), "UNITED STATES");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole("button", { name: "Record payment" }).click();
+  await dialog.getByLabel("Payee").selectOption(vendor.id);
+  await dialog.getByLabel("Nature of income").selectOption("TDS.NR.ROYALTY");
+  await dialog.getByLabel("Amount in rupees").fill("1,00,000");
+  await expect(dialog.getByText(/Before remitting/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Record" }).click();
+  await expect(page.getByText("Non-resident", { exact: true })).toBeVisible();
+
+  await page.getByRole("button", { name: "Person responsible" }).click();
+  await dialog.getByLabel("Name").fill("Meera Rao");
+  await dialog.getByLabel("Designation").fill("Director");
+  await dialog.getByLabel("PAN").fill("ABCPR1234E");
+  await dialog.getByLabel(/Phone/).fill("9900000001");
+  await dialog.getByLabel("Email").fill("meera@example.test");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  expect(problems).toEqual([]);
+});
+
 test("a client sees only their own page", async ({ browser, request }) => {
   await api(request, tokens.accountant, "POST", `/client-access/${clientId}/logins`, { email: people.customer, fullName: "Kiran Rao", temporaryPassword: TEMP });
   await api(request, tokens.accountant, "POST", `/client-access/${clientId}/requests`, { title: "July bank statement", documentType: "BANK_STATEMENT" });

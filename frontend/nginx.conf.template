@@ -27,6 +27,9 @@ server {
         proxy_set_header X-Forwarded-Proto $visitor_scheme;
         proxy_set_header X-Forwarded-Host $http_host;
         proxy_set_header Forwarded "";
+        proxy_set_header X-Forwarded-Prefix "";
+        proxy_set_header X-Forwarded-Port "";
+        proxy_set_header X-Forwarded-Ssl "";
         proxy_read_timeout 180s;
     }
     location /assets/ { try_files $uri =404; }

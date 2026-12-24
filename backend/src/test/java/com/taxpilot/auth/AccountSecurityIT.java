@@ -108,6 +108,15 @@ class AccountSecurityIT extends ApiTestSupport {
     }
 
     @Test
+    void guessingInsideASessionLocksTheAccountToo() throws Exception {
+        TestUser u = createUser("ACCOUNTANT");
+        for (int i = 0; i < 5; i++) mvc.perform(authed(post("/api/v1/auth/mfa/disable"), u.token()).content(body(Map.of("password", "Wrong-guess-" + i, "code", "111111")))).andExpect(status().isBadRequest());
+        mvc.perform(authed(post("/api/v1/auth/mfa/begin"), u.token()).content(body(Map.of("password", USER_PASSWORD)))).andExpect(status().isTooManyRequests());
+        mvc.perform(authed(post("/api/v1/auth/change-password"), u.token()).content(body(Map.of("currentPassword", USER_PASSWORD, "newPassword", "Another-Password-9")))).andExpect(status().isTooManyRequests());
+        signIn(u, null).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void firmCanRequireTheSecondStepForApprovers() throws Exception {
         TestUser partner = createUser("PARTNER");
         TestUser accountant = createUser("ACCOUNTANT");

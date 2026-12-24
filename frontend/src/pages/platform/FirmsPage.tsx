@@ -26,7 +26,7 @@ const PASSWORD_HINT = "12+ characters with upper-case, lower-case and a digit. I
 export function FirmsPage() {
   const { can } = useAuth();
   const queryClient = useQueryClient();
-  const keys = useQuery({ queryKey: ["platform-keys"], queryFn: () => api.get<{ currentKeyVersion: number; readableKeyVersions: number[]; valuesOnOldKeys: number }>("/platform/keys"), enabled: can("PLATFORM_KEYS") });
+  const keys = useQuery({ queryKey: ["platform-keys"], queryFn: () => api.get<{ currentKeyVersion: number; readableKeyVersions: number[]; valuesOnOldKeys: number; finished: boolean }>("/platform/keys"), enabled: can("PLATFORM_KEYS") });
   const firms = useQuery({ queryKey: ["firms"], queryFn: () => api.get<Firm[]>("/platform/firms") });
   const [dialog, setDialog] = useState<{ kind: "new" | "edit" | "suspend" | "reactivate" | "reset" | "broadcast"; firm?: Firm } | null>(null);
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["firms"] });
@@ -68,7 +68,7 @@ export function FirmsPage() {
         )}
       </Card>
       {keys.data && <Card className="mt-5"><CardHeader title="Encryption key" description="Protects PANs, bank numbers, sign-in secrets and stored files. After the server gets a new key, re-encrypt, then remove the old key from the server." />
-        <div className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm"><span>Key {keys.data.currentKeyVersion} is in use. {keys.data.valuesOnOldKeys ? `${keys.data.valuesOnOldKeys} values still use an older key.` : "No stored values use an older key."}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 p-5 text-sm"><span>Key {keys.data.currentKeyVersion} is in use. {keys.data.valuesOnOldKeys ? `${keys.data.valuesOnOldKeys} values still use an older key.` : keys.data.finished ? "Nothing stored uses an older key." : "Stored files may still use an older key. Run Re-encrypt to the end before you remove it."}</span>
           <Button variant="secondary" disabled={keys.data.readableKeyVersions.length < 2} title={keys.data.readableKeyVersions.length < 2 ? "Only one key is configured, so there is nothing to change over" : undefined}
             onClick={() => attempt(() => api.post("/platform/keys/re-encrypt"), "Started. Follow it under Settings → Background work.")}>Re-encrypt with key {keys.data.currentKeyVersion}</Button></div></Card>}
 

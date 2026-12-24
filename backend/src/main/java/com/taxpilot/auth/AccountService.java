@@ -32,6 +32,7 @@ public class AccountService {
     private final UserRepository users;
     private final UserSessionRepository sessions;
     private final PasswordEncoder passwords;
+    private final AttemptGuard attempts;
     private final FieldEncryptor encryptor;
     private final AuditService audit;
     private final MailService mail;
@@ -39,10 +40,11 @@ public class AccountService {
     private final SecureRandom random = new SecureRandom();
 
     public AccountService(UserRepository users, UserSessionRepository sessions, PasswordEncoder passwords, FieldEncryptor encryptor,
-                          AuditService audit, MailService mail, JdbcTemplate jdbc) {
+                          AuditService audit, MailService mail, JdbcTemplate jdbc, AttemptGuard attempts) {
         this.users = users;
         this.sessions = sessions;
         this.passwords = passwords;
+        this.attempts = attempts;
         this.encryptor = encryptor;
         this.audit = audit;
         this.mail = mail;
@@ -87,7 +89,10 @@ public class AccountService {
         User me = confirmed(password);
         if (!me.isMfaEnabled()) return;
         if (required(me)) throw ApiException.conflict("MFA_REQUIRED_BY_FIRM", "Your firm requires two-step sign-in for your role");
-        if (!accept(me, code)) throw ApiException.field("code", "That code is not right");
+        if (!accept(me, code)) {
+            attempts.failed(me.getId());
+            throw ApiException.field("code", "That code is not right");
+        }
         me.clearMfa();
         audit.record("MFA_DISABLED", "USER", me.getId(), null, null);
     }
@@ -165,7 +170,11 @@ public class AccountService {
 
     private User confirmed(String password) {
         User me = me();
-        if (!passwords.matches(password == null ? "" : password, me.getPasswordHash())) throw ApiException.field("password", "The password is not right");
+        AttemptGuard.requireUnlocked(me);
+        if (!passwords.matches(password == null ? "" : password, me.getPasswordHash())) {
+            attempts.failed(me.getId());
+            throw ApiException.field("password", "The password is not right");
+        }
         return me;
     }
 

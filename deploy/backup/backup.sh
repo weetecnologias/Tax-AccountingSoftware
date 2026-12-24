@@ -10,6 +10,7 @@ umask 077
 cd /backups
 
 now() {
+    rm -f ./*.part
     stamp=$(date +%Y%m%d-%H%M%S)
     # The database first: every document it mentions is then already in the store.
     pg_dump --format=custom --no-password | age -r "$BACKUP_RECIPIENT" > "db-$stamp.age.part"
@@ -39,7 +40,8 @@ daily)
         wait=$(( $(date -d "$(date +%Y-%m-%d) ${BACKUP_AT:-01:30}" +%s) - $(date +%s) ))
         [ "$wait" -gt 0 ] || wait=$((wait + 86400))
         sleep "$wait"
-        now || echo "BACKUP FAILED at $(date)" >&2
+        # As a program of its own: inside "||" the shell would carry on after a failed step.
+        "$0" now || echo "BACKUP FAILED at $(date)" >&2
         sleep 60
     done ;;
 verify)

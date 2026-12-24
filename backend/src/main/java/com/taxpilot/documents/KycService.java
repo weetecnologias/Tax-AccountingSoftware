@@ -137,8 +137,8 @@ public class KycService {
         if (old == null && papers(type).stream().noneMatch(p -> p.code().equals(item))) throw ApiException.notFound("Checklist item");
         String note = c.note() == null || c.note().isBlank() ? null : c.note().trim();
         UUID doc = c.documentId();
-        if (doc != null && jdbc.queryForObject("select count(*) from documents where id = ? and client_id = ? and status not in ('REJECTED','ARCHIVED')", Integer.class, doc, clientId) == 0) {
-            throw ApiException.field("documentId", "Choose a document of this client that was not rejected or archived");
+        if (doc != null && jdbc.queryForObject("select count(*) from documents where id = ? and client_id = ? and current_version and status not in ('REJECTED','ARCHIVED')", Integer.class, doc, clientId) == 0) {
+            throw ApiException.field("documentId", "Choose the newest version of a document of this client that was not rejected or archived");
         }
         if ((c.status() == Status.RECEIVED || c.status() == Status.VERIFIED) && doc == null) throw ApiException.field("documentId", "Choose the document that was received");
         if (c.status() == Status.NOT_APPLICABLE && note == null) throw ApiException.field("note", "Say why this paper is not needed");

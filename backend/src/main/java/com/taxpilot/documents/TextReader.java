@@ -1,6 +1,7 @@
 package com.taxpilot.documents;
 
 import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -9,18 +10,25 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.pdmodel.common.PDRectangle;
 import org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException;
 import org.apache.pdfbox.rendering.ImageType;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImage;
+import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.rendering.PageDrawer;
+import org.apache.pdfbox.rendering.PageDrawerParameters;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +48,11 @@ public class TextReader {
     private static final int MAX_PAGES = 20;
     private static final int MAX_SIDE = 4000;
     private static final int MAX_TEXT = 2_000_000;
+    /** An A4 page at 600 dpi has 35 million points. A small file can claim far more and use up the memory. */
+    private static final long MAX_POINTS = 60_000_000;
+    /** Longest time for one file, and how many scanned files are read at once. */
+    private static final Duration MAX_FILE = Duration.ofSeconds(150);
+    private static final Semaphore BUSY = new Semaphore(2, true);
 
     public record Text(String text, boolean scanned) {
     }
@@ -65,7 +78,8 @@ public class TextReader {
     public Text read(byte[] data, String contentType) {
         if (!"application/pdf".equals(contentType)) {
             requireAvailable();
-            return new Text(recognise(data), true);
+            checkSize(data);
+            return new Text(inTurn(() -> recognise(data, System.nanoTime() + MAX_FILE.toNanos())), true);
         }
         try (PDDocument pdf = Loader.loadPDF(data)) {
             PDFTextStripper s = new PDFTextStripper();
@@ -74,17 +88,7 @@ public class TextReader {
             if (!text.isBlank()) return new Text(text, false);
             requireAvailable();
             if (pdf.getNumberOfPages() > MAX_PAGES) throw ApiException.field("file", "A scanned PDF can have at most " + MAX_PAGES + " pages. Split it into parts.");
-            PDFRenderer renderer = new PDFRenderer(pdf);
-            StringBuilder all = new StringBuilder();
-            for (int i = 0; i < pdf.getNumberOfPages(); i++) {
-                PDRectangle box = pdf.getPage(i).getCropBox();
-                float side = Math.max(1, Math.max(box.getWidth(), box.getHeight()));
-                BufferedImage img = renderer.renderImage(i, Math.min(300f / 72f, MAX_SIDE / side), ImageType.GRAY);
-                ByteArrayOutputStream png = new ByteArrayOutputStream();
-                ImageIO.write(img, "png", png);
-                all.append(recognise(png.toByteArray())).append('\n');
-            }
-            return new Text(all.toString(), true);
+            return new Text(inTurn(() -> pages(pdf)), true);
         } catch (InvalidPasswordException e) {
             throw ApiException.field("file", "This PDF needs a password. Save a copy without the password and upload that.");
         } catch (IOException e) {
@@ -92,11 +96,92 @@ public class TextReader {
         }
     }
 
+    private String pages(PDDocument pdf) throws IOException {
+            long until = System.nanoTime() + MAX_FILE.toNanos();
+            PDFRenderer renderer = new CarefulRenderer(pdf);
+            StringBuilder all = new StringBuilder();
+            for (int i = 0; i < pdf.getNumberOfPages(); i++) {
+                PDRectangle box = pdf.getPage(i).getCropBox();
+                float side = Math.max(1, Math.max(box.getWidth(), box.getHeight()));
+                BufferedImage img = renderer.renderImage(i, Math.min(300f / 72f, MAX_SIDE / side), ImageType.GRAY);
+                ByteArrayOutputStream png = new ByteArrayOutputStream();
+                ImageIO.write(img, "png", png);
+                all.append(recognise(png.toByteArray(), until)).append('\n');
+            }
+            return all.toString();
+    }
+
+    private interface Reading {
+        String run() throws IOException;
+    }
+
+    /** Reading pictures is heavy, so only a few run at once and the others wait a little. */
+    private static String inTurn(Reading work) {
+        try {
+            if (!BUSY.tryAcquire(20, TimeUnit.SECONDS)) throw ApiException.conflict("OCR_BUSY", "Other pictures are being read. Try again in a minute.");
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(e);
+        }
+        try {
+            return work.run();
+        } catch (IOException e) {
+            throw ApiException.field("file", "The file could not be read");
+        } finally {
+            BUSY.release();
+        }
+    }
+
+    private static void checkPoints(long width, long height) {
+        if (width * height > MAX_POINTS) throw ApiException.field("file", "The picture is too large. Scan it at 300 dpi.");
+    }
+
+    /** Reads only the header, not the picture itself. */
+    private static void checkSize(byte[] data) {
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+            var readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) throw new IOException("unknown picture");
+            ImageReader r = readers.next();
+            try {
+                r.setInput(in, true, true);
+                checkPoints(r.getWidth(0), r.getHeight(0));
+            } finally {
+                r.dispose();
+            }
+        } catch (IOException e) {
+            throw ApiException.field("file", "The picture could not be read");
+        }
+    }
+
+    /** Looks at the stated size of each picture on a page before it is unpacked. */
+    private static final class CarefulRenderer extends PDFRenderer {
+        CarefulRenderer(PDDocument pdf) {
+            super(pdf);
+        }
+
+        @Override
+        protected PageDrawer createPageDrawer(PageDrawerParameters p) throws IOException {
+            return new PageDrawer(p) {
+                @Override
+                public void drawImage(PDImage image) throws IOException {
+                    checkPoints(image.getWidth(), image.getHeight());
+                    if (image instanceof PDImageXObject x) {
+                        if (x.getSoftMask() != null) checkPoints(x.getSoftMask().getWidth(), x.getSoftMask().getHeight());
+                        if (x.getMask() != null) checkPoints(x.getMask().getWidth(), x.getMask().getHeight());
+                    }
+                    super.drawImage(image);
+                }
+            };
+        }
+    }
+
     private void requireAvailable() {
         if (!available()) throw ApiException.field("file", "This file is a scanned picture without text, and reading pictures is not set up on this server.");
     }
 
-    private String recognise(byte[] image) {
+    private String recognise(byte[] image, long until) {
+        long left = Math.min(timeout.toMillis(), TimeUnit.NANOSECONDS.toMillis(until - System.nanoTime()));
+        if (left <= 0) throw ApiException.field("file", "Reading this file took too long. Split it into parts.");
         Process p = null;
         try {
             p = new ProcessBuilder(command).redirectError(ProcessBuilder.Redirect.DISCARD).start();
@@ -115,7 +200,7 @@ public class TextReader {
                     return new byte[0];
                 }
             }, Thread::startVirtualThread);
-            if (!p.waitFor(timeout.toMillis(), TimeUnit.MILLISECONDS)) throw ApiException.field("file", "Reading this picture took too long. Try a clearer or smaller scan.");
+            if (!p.waitFor(left, TimeUnit.MILLISECONDS)) throw ApiException.field("file", "Reading this picture took too long. Try a clearer or smaller scan.");
             in.cancel(true);
             if (p.exitValue() != 0) {
                 log.warn("The text recognition program ended with code {}", p.exitValue());

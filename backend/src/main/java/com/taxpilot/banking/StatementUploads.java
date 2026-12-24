@@ -43,9 +43,10 @@ public class StatementUploads {
     private final FieldEncryptor encryptor;
     private final AuditService audit;
     private final TextReader texts;
+    private final org.springframework.transaction.support.TransactionTemplate tx;
     private final int backgroundRows;
 
-    public StatementUploads(ReconciliationService imports, @org.springframework.context.annotation.Lazy JobService jobs, JdbcTemplate jdbc, JsonMapper json, FieldEncryptor encryptor, AuditService audit, TextReader texts,
+    public StatementUploads(ReconciliationService imports, @org.springframework.context.annotation.Lazy JobService jobs, JdbcTemplate jdbc, JsonMapper json, FieldEncryptor encryptor, AuditService audit, TextReader texts, org.springframework.transaction.PlatformTransactionManager transactions,
                             @Value("${taxpilot.bank.background-rows:2000}") int backgroundRows) {
         this.imports = imports;
         this.jobs = jobs;
@@ -54,10 +55,11 @@ public class StatementUploads {
         this.encryptor = encryptor;
         this.audit = audit;
         this.texts = texts;
+        this.tx = new org.springframework.transaction.support.TransactionTemplate(transactions);
         this.backgroundRows = backgroundRows;
     }
 
-    @Transactional(readOnly = true)
+    /** Files are read before any transaction starts: a scanned one can take minutes and must not hold a database connection. */
     public Preview preview(UUID clientId, UUID ledgerId, MultipartFile file) {
         imports.bankLedger(clientId, ledgerId);
         List<List<String>> table = BankStatementParser.table(name(file), bytes(file), texts);
@@ -68,12 +70,16 @@ public class StatementUploads {
         return new Preview(table.stream().limit(40).toList(), table.size(), guess, recognised, fits, BankStatementParser.DATE_CHOICES);
     }
 
-    @Transactional
     public UploadResult upload(UUID clientId, UUID ledgerId, MultipartFile file, BankStatementParser.Layout layout, boolean remember) {
         String name = name(file);
         byte[] data = bytes(file);
         imports.bankLedger(clientId, ledgerId);
         List<List<String>> table = BankStatementParser.table(name, data, texts);
+        return tx.execute(t -> store(clientId, ledgerId, name, data, table, layout, remember));
+    }
+
+    private UploadResult store(UUID clientId, UUID ledgerId, String name, byte[] data, List<List<String>> table, BankStatementParser.Layout layout, boolean remember) {
+        imports.bankLedger(clientId, ledgerId);
         BankStatementParser.Layout use = layout;
         if (use == null) {
             BankStatementParser.Layout saved = savedLayout(ledgerId);
@@ -97,15 +103,24 @@ public class StatementUploads {
     }
 
     /** The import and the removal of the stored file succeed or fail together. */
-    @Transactional
     public Map<String, ?> importStored(UUID uploadId) {
-        record Stored(UUID client, UUID ledger, String name, byte[] data, String layout) {
-        }
-        Stored s = jdbc.query("select * from bank_statement_uploads where id = ? for update", (rs, i) -> new Stored(rs.getObject("client_id", UUID.class), rs.getObject("ledger_account_id", UUID.class),
+        Stored s = stored(uploadId, "");
+        List<List<String>> table = BankStatementParser.table(s.name(), s.data(), texts);
+        return tx.execute(t -> importTable(uploadId, stored(uploadId, " for update"), table));
+    }
+
+    private record Stored(UUID client, UUID ledger, String name, byte[] data, String layout) {
+    }
+
+    private Stored stored(UUID uploadId, String lock) {
+        return jdbc.query("select * from bank_statement_uploads where id = ?" + lock, (rs, i) -> new Stored(rs.getObject("client_id", UUID.class), rs.getObject("ledger_account_id", UUID.class),
                 rs.getString("filename"), encryptor.decrypt(rs.getBytes("data_encrypted")), rs.getString("layout")), uploadId).stream().findFirst()
                 .orElseThrow(() -> ApiException.conflict("ALREADY_IMPORTED", "This upload was already dealt with"));
+    }
+
+    private Map<String, ?> importTable(UUID uploadId, Stored s, List<List<String>> table) {
         BankStatementParser.Layout layout = s.layout() == null ? null : json.readValue(s.layout(), BankStatementParser.Layout.class);
-        ReconciliationService.ImportResult r = imports.importTable(s.client(), s.ledger(), s.name(), s.data(), BankStatementParser.table(s.name(), s.data(), texts), layout);
+        ReconciliationService.ImportResult r = imports.importTable(s.client(), s.ledger(), s.name(), s.data(), table, layout);
         jdbc.update("delete from bank_statement_uploads where id = ?", uploadId);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("statementId", r.statement().id());

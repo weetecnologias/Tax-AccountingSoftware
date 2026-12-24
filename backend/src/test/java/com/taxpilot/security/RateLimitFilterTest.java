@@ -18,6 +18,13 @@ class RateLimitFilterTest {
             assertThat(call(filter, "10.0.0.1", "/api/v1/auth/login").getStatus()).isEqualTo(200);
         }
         assertThat(call(filter, "10.0.0.1", "/api/v1/auth/login").getStatus()).isEqualTo(429);
+        assertThat(call(filter, "10.0.0.1", "/api/v1/auth/%6cogin").getStatus()).isEqualTo(429); // the same address, spelled differently
+        MockHttpServletRequest prefixed = new MockHttpServletRequest("POST", "/x/api/v1/auth/login");
+        prefixed.setContextPath("/x");
+        prefixed.setRemoteAddr("10.0.0.1");
+        MockHttpServletResponse refused = new MockHttpServletResponse();
+        filter.doFilter(prefixed, refused, new MockFilterChain());
+        assertThat(refused.getStatus()).isEqualTo(429);
         assertThat(call(filter, "10.0.0.2", "/api/v1/auth/login").getStatus()).isEqualTo(200);
         assertThat(call(filter, "10.0.0.1", "/api/v1/clients").getStatus()).isEqualTo(200);
     }

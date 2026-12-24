@@ -249,7 +249,8 @@ public class FilingService {
         audit.record("RETURN_DRAFT_DELETED", "TAX_FILING", id, f.clientId, Map.of("type", f.type));
     }
 
-    @Transactional(readOnly = true)
+    /** Not read-only: making some files is recorded in the audit log. */
+    @Transactional
     public ResponseEntity<byte[]> export(UUID id, String format) {
         FilingDto f = get(id);
         String base = f.type() + "-" + f.periodEnd() + (f.gstin() == null ? "" : "-" + f.gstin());
@@ -259,6 +260,9 @@ public class FilingService {
             }
             Row r = jdbc.query("select * from tax_filings where id = ?", (rs, i) -> row(rs), id).getFirst();
             FilingCalculator calc = calculator(f.type());
+            // The file is made from the books, so they must still say what the approver saw.
+            if (changed(r, calc.compute(scope(r)))) throw ApiException.conflict("BOOKS_CHANGED", "The books changed after this return was approved, so the file would not match it."
+                    + (f.status().equals("FILED") ? "" : " Send it back and recalculate it."));
             byte[] file = calc.portalFile(scope(r), r.data);
             if (file == null) throw ApiException.badRequest("NO_FILE", "This return has no portal file");
             return file(base + "." + calc.portalFileExtension(), calc.portalFileExtension().equals("json") ? "application/json" : "text/plain", file);

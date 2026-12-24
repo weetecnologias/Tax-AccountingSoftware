@@ -240,7 +240,7 @@ class CmaCalculator implements FilingCalculator {
         String t = at(s, field, i);
         if (t == null) return otherwise;
         try {
-            BigDecimal v = new BigDecimal(t);
+            BigDecimal v = com.taxpilot.common.Numbers.parse(t);
             if (v.abs().compareTo(new BigDecimal("1000")) > 0 || v.signum() < 0 && !field.endsWith("Growth")) throw new NumberFormatException();
             return v;
         } catch (NumberFormatException e) {

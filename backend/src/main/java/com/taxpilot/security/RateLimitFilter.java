@@ -2,11 +2,16 @@ package com.taxpilot.security;
 
 import java.io.IOException;
 import java.util.Map;
-import java.util.Set;
+import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.http.server.PathContainer;
+import org.springframework.web.util.ServletRequestPathUtils;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import jakarta.servlet.FilterChain;
@@ -15,13 +20,14 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
- * Fixed-window per-IP limit on unauthenticated auth endpoints.
+ * Fixed-window per-IP limit on every endpoint that checks a password, code or token.
  * Counted in PostgreSQL so that several servers share one limit; counted in memory when the database is not reachable.
  */
 public class RateLimitFilter extends OncePerRequestFilter {
 
-    private static final Set<String> LIMITED = Set.of("/api/v1/auth/login", "/api/v1/auth/refresh",
-            "/api/v1/auth/forgot-password", "/api/v1/auth/reset-password");
+    /** Matched the way requests are routed, so an encoded spelling of the same address counts too. */
+    private static final List<PathPattern> LIMITED = Stream.of("login", "refresh", "forgot-password", "reset-password", "change-password", "mfa/begin", "mfa/confirm", "mfa/disable")
+            .map(p -> PathPatternParser.defaultInstance.parse("/api/v1/auth/" + p)).toList();
 
     private final int limitPerMinute;
     private final Map<String, Window> windows = new ConcurrentHashMap<>();
@@ -44,12 +50,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        if (!LIMITED.contains(request.getRequestURI()) || !"POST".equals(request.getMethod())) {
+        PathContainer path = ServletRequestPathUtils.parse(request).pathWithinApplication();
+        String limited = "POST".equals(request.getMethod()) ? LIMITED.stream().filter(p -> p.matches(path)).map(PathPattern::getPatternString).findFirst().orElse(null) : null;
+        if (limited == null) {
             chain.doFilter(request, response);
             return;
         }
         long minute = System.currentTimeMillis() / 60_000;
-        String key = request.getRemoteAddr() + "|" + request.getRequestURI();
+        String key = request.getRemoteAddr() + "|" + limited;
         if (count(key, minute) > limitPerMinute) {
             response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
             response.setHeader("Retry-After", "60");
