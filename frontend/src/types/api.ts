@@ -7,6 +7,9 @@ export type Me = {
   mustChangePassword: boolean;
   roles: string[];
   permissions: string[];
+  firmId: string;
+  firmName: string;
+  platformFirm: boolean;
 };
 
 export type TokenResponse = { accessToken: string; expiresIn: number; user: Me };

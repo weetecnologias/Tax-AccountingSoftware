@@ -49,10 +49,12 @@ public abstract class ApiTestSupport {
         db.update("update tax_rule_versions set status = 'APPROVED', reviewed_at = now() where status = 'IN_REVIEW' and drafted_by is null");
     }
 
-    private static String adminToken;
+    /** One per running application: a test with replaced beans starts its own application and database. */
+    private static final Map<Object, String> ADMIN_TOKENS = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Logs in as the bootstrap admin, changing the temporary password the first time. */
     protected String admin() throws Exception {
+        String adminToken = ADMIN_TOKENS.get(db);
         if (adminToken == null) {
             MvcResult r = mvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
                     .content(body(Map.of("email", ADMIN_EMAIL, "password", ADMIN_BOOTSTRAP_PASSWORD)))).andReturn();
@@ -66,6 +68,7 @@ public abstract class ApiTestSupport {
             } else {
                 adminToken = login(ADMIN_EMAIL, ADMIN_PASSWORD);
             }
+            ADMIN_TOKENS.put(db, adminToken);
         }
         return adminToken;
     }

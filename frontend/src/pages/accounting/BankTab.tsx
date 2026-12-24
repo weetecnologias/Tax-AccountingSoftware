@@ -44,7 +44,7 @@ export function BankTab({ clientId, closed }: { clientId: string; closed: boolea
               ))}
             </tbody>
           </Table>
-          {list.data?.length === 0 && <EmptyState title="No statements imported" description="CSV, XLS and XLSX exports from HDFC, ICICI, SBI, Axis, Kotak and most other banks are supported." />}
+          {list.data?.length === 0 && <EmptyState title="No statements imported" description="CSV, Excel and PDF statements from HDFC, ICICI, SBI, Axis, Kotak and most other banks are supported." />}
         </>
       )}
       {open && <ImportDialog clientId={clientId} onClose={() => setOpen(false)} onDone={(id) => navigate(`/accounting/bank/${id}`)} />}
@@ -89,7 +89,7 @@ function ImportDialog({ clientId, onClose, onDone }: { clientId: string; onClose
           </Select>
         </Field>
         <Field label="Statement file" htmlFor="b-file" required error={error ?? undefined}>
-          <input id="b-file" type="file" accept=".csv,.xls,.xlsx,.txt" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+          <input id="b-file" type="file" accept=".csv,.xls,.xlsx,.txt,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             className="block w-full text-sm file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-mint file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary" />
         </Field>
         <p className="text-xs text-muted">Re-importing an overlapping statement only adds transactions that are not already present.</p>

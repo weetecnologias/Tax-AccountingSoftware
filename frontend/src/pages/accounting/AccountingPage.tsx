@@ -16,6 +16,9 @@ import { PartiesTab } from "./PartiesTab";
 import { JournalsTab } from "./JournalsTab";
 import { PeriodsTab } from "./PeriodsTab";
 import { AgeingTab, CashFlowTab, RegistersTab } from "./MoreReportTabs";
+import { BudgetsTab } from "./BudgetsTab";
+import { ImportTab } from "./ImportTab";
+import { ItemsTab } from "./ItemsTab";
 import { RecurringTab } from "./RecurringTab";
 import { BalanceSheetTab, LedgerTab, ProfitLossTab, TrialBalanceTab } from "./ReportTabs";
 
@@ -96,6 +99,7 @@ export function AccountingPage() {
             <TabsTrigger value="journals">Journals</TabsTrigger>
             <TabsTrigger value="invoices">Invoices</TabsTrigger>
             <TabsTrigger value="parties">Customers &amp; vendors</TabsTrigger>
+            <TabsTrigger value="items">Items &amp; stock</TabsTrigger>
             <TabsTrigger value="recurring">Recurring</TabsTrigger>
             <TabsTrigger value="bank">Bank reconciliation</TabsTrigger>
             <TabsTrigger value="trial-balance">Trial balance</TabsTrigger>
@@ -106,11 +110,16 @@ export function AccountingPage() {
             <TabsTrigger value="registers">Registers</TabsTrigger>
             <TabsTrigger value="ledger">General ledger</TabsTrigger>
             <TabsTrigger value="chart">Chart of accounts</TabsTrigger>
+            <TabsTrigger value="budgets">Budgets</TabsTrigger>
             <TabsTrigger value="periods">Periods</TabsTrigger>
+            {can("ACCOUNTING_WRITE") && <TabsTrigger value="import">Import</TabsTrigger>}
           </TabsList>
           <TabsContent value="journals" className="mt-5"><JournalsTab clientId={clientId} active={client.data?.status === "ACTIVE"} /></TabsContent>
           <TabsContent value="invoices" className="mt-5"><InvoicesTab clientId={clientId} active={client.data?.status === "ACTIVE"} /></TabsContent>
           <TabsContent value="parties" className="mt-5"><PartiesTab clientId={clientId} closed={client.data?.status === "CLOSED"} /></TabsContent>
+          <TabsContent value="items" className="mt-5"><ItemsTab clientId={clientId} active={client.data?.status === "ACTIVE"} /></TabsContent>
+          <TabsContent value="budgets" className="mt-5"><BudgetsTab clientId={clientId} /></TabsContent>
+          {can("ACCOUNTING_WRITE") && <TabsContent value="import" className="mt-5"><ImportTab key={clientId} clientId={clientId} active={client.data?.status === "ACTIVE"} /></TabsContent>}
           <TabsContent value="recurring" className="mt-5"><RecurringTab clientId={clientId} active={client.data?.status === "ACTIVE"} /></TabsContent>
           <TabsContent value="bank" className="mt-5"><BankTab clientId={clientId} closed={client.data?.status === "CLOSED"} /></TabsContent>
           <TabsContent value="trial-balance" className="mt-5"><TrialBalanceTab clientId={clientId} /></TabsContent>

@@ -1,6 +1,7 @@
-import { BookOpen, FileText, KeyRound, LayoutDashboard, LogOut, Menu, ScrollText, Settings, Users2, X } from "lucide-react";
+import { BookOpen, Building2, CalendarClock, FileText, KeyRound, LayoutDashboard, LogOut, Menu, ReceiptIndianRupee, Scale, ScrollText, Settings, Sparkles, Users2, X } from "lucide-react";
 import { useState } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
+import { NotificationBell } from "@/components/notification-bell";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +11,11 @@ const NAV = [
   { to: "/clients", label: "Clients", icon: Users2, permission: "CLIENT_READ" },
   { to: "/documents", label: "Documents", icon: FileText, permission: "DOCUMENT_READ" },
   { to: "/accounting", label: "Accounting", icon: BookOpen, permission: "ACCOUNTING_READ" },
+  { to: "/tax", label: "GST & Income Tax", icon: ReceiptIndianRupee, permission: "TAX_READ" },
+  { to: "/compliance", label: "Compliance & Tasks", icon: CalendarClock, permission: "WORK_READ" },
+  { to: "/tax-rules", label: "Tax Rules", icon: Scale, permission: "DASHBOARD_READ" },
+  { to: "/assistant", label: "Assistant", icon: Sparkles, permission: "ACCOUNTING_READ" },
+  { to: "/firms", label: "CA Firms", icon: Building2, permission: "PLATFORM_FIRMS" },
   { to: "/audit", label: "Audit Log", icon: ScrollText, permission: "AUDIT_READ" },
   { to: "/settings", label: "Settings", icon: Settings, permission: "USER_READ" },
 ];
@@ -27,10 +33,10 @@ export function AppLayout() {
         <div className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald font-bold">T</div>
         <div>
           <p className="text-sm leading-tight font-semibold tracking-wide">TAXPILOT AI</p>
-          <p className="text-[11px] leading-tight text-white/60">Accounting &amp; Tax Department</p>
+          <p className="max-w-40 truncate text-[11px] leading-tight text-white/60" title={user?.firmName}>{user?.firmName}</p>
         </div>
       </div>
-      <ul className="flex-1 space-y-0.5 px-3">
+      <ul className="flex-1 space-y-0.5 overflow-y-auto px-3">
         {items.map(({ to, label, icon: Icon, end }) => (
           <li key={to}>
             <NavLink
@@ -92,11 +98,12 @@ export function AppLayout() {
           </button>
         </div>
       )}
-      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-white/90 px-4 backdrop-blur lg:hidden">
-        <button type="button" className="rounded p-1.5 hover:bg-mint" aria-label="Open menu" onClick={() => setOpen(true)}>
+      <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-line bg-white/90 px-4 backdrop-blur sm:px-6 lg:px-8">
+        <button type="button" className="rounded p-1.5 hover:bg-mint lg:hidden" aria-label="Open menu" onClick={() => setOpen(true)}>
           <Menu className="h-5 w-5" />
         </button>
-        <span className="font-semibold text-primary">TAXPILOT AI</span>
+        <span className="font-semibold text-primary lg:hidden">TAXPILOT AI</span>
+        <NotificationBell className="ml-auto" />
       </header>
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
         <Outlet />

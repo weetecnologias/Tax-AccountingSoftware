@@ -87,6 +87,10 @@ taxpilot:
   push:
     # Contact address that browser push services may use to reach the platform operator.
     contact: ${TAXPILOT_PUSH_CONTACT:https://github.com/weetecnologias}
+  assistant:
+    # The key itself is read from ANTHROPIC_API_KEY by the client library.
+    enabled: ${TAXPILOT_ASSISTANT_ENABLED:false}
+    model: ${TAXPILOT_ASSISTANT_MODEL:claude-opus-5-6}
   cors:
     allowed-origins: ${TAXPILOT_CORS_ORIGINS:}
 

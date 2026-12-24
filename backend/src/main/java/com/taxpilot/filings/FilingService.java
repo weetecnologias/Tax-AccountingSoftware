@@ -216,6 +216,7 @@ public class FilingService {
         jdbc.update("update tax_filings set status='DRAFT', approved_by=null, approved_at=null, self_approved=false, submitted_by=null, review_comment=?, version=version+1 where id=?",
                 reason.trim(), id);
         if (f.status.equals("APPROVED")) calculator(f.type).onReopened(scope(f));
+        jdbc.update("delete from filing_shares where filing_id=?", id); // the client must see the corrected version afresh
         audit.record("RETURN_REOPENED", "TAX_FILING", id, f.clientId, Map.of("type", f.type, "reason", reason.trim()));
         notifications.notify(List.of(f.preparedBy), "REJECTED", "WARNING", "Returned for correction: " + label(f), reason.trim(), "/returns/" + id, null);
         return get(id);

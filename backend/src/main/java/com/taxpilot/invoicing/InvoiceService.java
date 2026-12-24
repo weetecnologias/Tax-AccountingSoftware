@@ -64,7 +64,7 @@ public class InvoiceService {
     public record LineRequest(@NotBlank @Size(max = 300) String description,
                               @Pattern(regexp = "^$|^[0-9]{4,8}$", message = "HSN/SAC must be 4 to 8 digits") String hsnSac,
                               @NotNull UUID accountId, @NotBlank String quantity, @NotBlank String unitPrice,
-                              @NotBlank String gstRate) {
+                              @NotBlank String gstRate, UUID itemId) {
     }
 
     public record InvoiceRequest(@NotNull UUID clientId, @NotNull Invoice.Type invoiceType,
@@ -78,7 +78,7 @@ public class InvoiceService {
 
     public record LineDto(UUID id, int lineNo, String description, String hsnSac, UUID accountId, String accountCode,
                           String accountName, String quantity, String unitPrice, String taxableValue, String gstRate,
-                          String cgst, String sgst, String igst) {
+                          String cgst, String sgst, String igst, UUID itemId) {
     }
 
     public record InvoiceDto(UUID id, UUID clientId, Invoice.Type invoiceType, Invoice.Status status,
@@ -530,9 +530,13 @@ public class InvoiceService {
                     && acc.getAccountType() != com.taxpilot.accounting.AccountType.ASSET) {
                 throw ApiException.field(p + ".accountId", "Line " + lineNo + ": purchase lines must use an expense or asset account");
             }
+            if (lr.itemId() != null && jdbc.queryForObject("select count(*) from items where id = ? and client_id = ?", Long.class,
+                    lr.itemId(), r.clientId()) == 0) {
+                throw ApiException.field(p + ".itemId", "Line " + lineNo + ": item not found");
+            }
             InvoiceCalculator.LineResult res = InvoiceCalculator.line(qty, price, rate, supply);
             results.add(res);
-            lines.add(new Invoice.Line(lr.description().trim(), blank(lr.hsnSac()), acc.getId(), res));
+            lines.add(new Invoice.Line(lr.description().trim(), blank(lr.hsnSac()), lr.itemId(), acc.getId(), res));
         }
         InvoiceCalculator.Totals totals = InvoiceCalculator.totals(results);
         if (totals.grand().signum() <= 0) throw ApiException.field("lines", "The invoice total must be more than zero");
@@ -675,7 +679,7 @@ public class InvoiceService {
                     a == null ? null : a.getCode(), a == null ? null : a.getName(),
                     l.getQuantity().stripTrailingZeros().toPlainString(), Money.str(l.getUnitPrice()),
                     Money.str(l.getTaxableValue()), l.getGstRate().stripTrailingZeros().toPlainString(),
-                    Money.str(l.getCgst()), Money.str(l.getSgst()), Money.str(l.getIgst()));
+                    Money.str(l.getCgst()), Money.str(l.getSgst()), Money.str(l.getIgst()), l.getItemId());
         }).toList();
         String journalNumber = i.getJournalEntryId() == null ? null : jdbc.queryForList(
                 "select entry_number from journal_entries where id = ?", String.class, i.getJournalEntryId())

@@ -25,6 +25,10 @@ public class User extends BaseEntity {
     @Column(name = "organisation_id", nullable = false)
     private UUID organisationId = Organisations.current();
 
+    /** Set only for client portal logins. */
+    @Column(name = "client_id", updatable = false)
+    private UUID clientId;
+
     @Column(nullable = false)
     private String email;
 
@@ -74,6 +78,14 @@ public class User extends BaseEntity {
         this(email, fullName, passwordHash);
         this.organisationId = organisationId;
     }
+
+    public static User forClient(UUID clientId, String email, String fullName, String passwordHash) {
+        User u = new User(email, fullName, passwordHash);
+        u.clientId = clientId;
+        return u;
+    }
+
+    public UUID getClientId() { return clientId; }
 
     public Set<String> permissionCodes() {
         Set<String> codes = new TreeSet<>();

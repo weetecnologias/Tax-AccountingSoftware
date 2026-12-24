@@ -178,6 +178,7 @@ export const INVOICE_TYPE_LABEL: Record<InvoiceType, string> = {
 };
 export type InvoiceStatus = "DRAFT" | "PENDING_APPROVAL" | "POSTED" | "CANCELLED";
 export type InvoiceLine = {
+  itemId: string | null;
   id: string;
   lineNo: number;
   description: string;
@@ -202,6 +203,8 @@ export type Invoice = {
   supplierInvoiceNumber: string | null;
   invoiceDate: string;
   dueDate: string | null;
+  supplyDate: string | null;
+  advanceReceivedOn: string | null;
   partyId: string;
   partyName: string | null;
   partyGstin: string | null;
@@ -419,10 +422,6 @@ export type RecurringTemplate = {
 };
 export type GenerateResult = { createdJournalIds: string[]; skipped: string[] };
 
-export type GstSlab = {
-  id: string; rate: string; effectiveFrom: string; effectiveTo: string | null; description: string; officialSource: string;
-  reviewStatus: "PENDING_REVIEW" | "APPROVED" | "RETIRED"; reviewedBy: string | null; reviewedAt: string | null;
-};
 
 export type ExportReport = "TRIAL_BALANCE" | "PROFIT_LOSS" | "BALANCE_SHEET" | "CASH_FLOW" | "LEDGER" | "AGEING_RECEIVABLE"
   | "AGEING_PAYABLE" | "SALES_REGISTER" | "PURCHASE_REGISTER";

@@ -27,7 +27,7 @@ public abstract class AccountingTestSupport extends ApiTestSupport {
     protected Map<String, String> acct;
 
     @BeforeEach
-    void setUpBooks() throws Exception {
+    protected void setUpBooks() throws Exception {
         approveSeededRules();
         accountant = createUser("ACCOUNTANT");
         partner = createUser("PARTNER");

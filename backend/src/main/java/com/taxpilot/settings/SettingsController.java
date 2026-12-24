@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/v1/settings/organisation")
+@PreAuthorize("!hasAuthority('PORTAL_ACCESS')")
 public class SettingsController {
 
     private final SettingsService service;

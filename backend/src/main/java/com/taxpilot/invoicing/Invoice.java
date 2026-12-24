@@ -212,6 +212,7 @@ public class Invoice extends BaseEntity {
         @Column(name = "line_no", nullable = false) private short lineNo;
         @Column(nullable = false) private String description;
         @Column(name = "hsn_sac") private String hsnSac;
+        @Column(name = "item_id") private UUID itemId;
         @Column(name = "account_id", nullable = false) private UUID accountId;
         @Column(nullable = false) private BigDecimal quantity;
         @Column(name = "unit_price", nullable = false) private BigDecimal unitPrice;
@@ -224,7 +225,8 @@ public class Invoice extends BaseEntity {
         protected Line() {
         }
 
-        Line(String description, String hsnSac, UUID accountId, InvoiceCalculator.LineResult r) {
+        Line(String description, String hsnSac, UUID itemId, UUID accountId, InvoiceCalculator.LineResult r) {
+            this.itemId = itemId;
             this.description = description;
             this.hsnSac = hsnSac;
             this.accountId = accountId;
@@ -241,6 +243,7 @@ public class Invoice extends BaseEntity {
         public short getLineNo() { return lineNo; }
         public String getDescription() { return description; }
         public String getHsnSac() { return hsnSac; }
+        public UUID getItemId() { return itemId; }
         public UUID getAccountId() { return accountId; }
         public BigDecimal getQuantity() { return quantity; }
         public BigDecimal getUnitPrice() { return unitPrice; }

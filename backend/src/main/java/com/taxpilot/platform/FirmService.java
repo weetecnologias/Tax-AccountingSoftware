@@ -57,7 +57,7 @@ public class FirmService {
     }
 
     private static final String SELECT = """
-            select o.*, (select count(*) from users u where u.organisation_id = o.id and u.active) active_users,
+            select o.*, (select count(*) from users u where u.organisation_id = o.id and u.active and u.client_id is null) active_users,
                    (select count(*) from clients c where c.organisation_id = o.id) client_count,
                    (select max(u.last_login_at) from users u where u.organisation_id = o.id) last_login
             from organisations o

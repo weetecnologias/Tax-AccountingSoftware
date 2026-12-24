@@ -96,8 +96,10 @@ public final class BankStatementParser {
             table = readWorkbook(data);
         } else if (ext.endsWith(".csv") || ext.endsWith(".txt")) {
             table = readCsv(decode(data));
+        } else if (ext.endsWith(".pdf")) {
+            table = PdfStatementReader.read(data);
         } else {
-            throw ApiException.field("file", "Upload the statement as CSV, XLS or XLSX");
+            throw ApiException.field("file", "Upload the statement as CSV, XLS, XLSX or PDF");
         }
         return interpret(table);
     }

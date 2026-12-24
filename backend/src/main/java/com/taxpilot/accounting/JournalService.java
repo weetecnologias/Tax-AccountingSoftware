@@ -245,6 +245,21 @@ public class JournalService {
     }
 
     @Transactional
+    public int bulk(List<UUID> ids, boolean submit) {
+        String needed = submit ? "ACCOUNTING_WRITE" : "ACCOUNTING_APPROVE";
+        if (!CurrentUser.require().has(needed)) throw ApiException.forbidden("NOT_ALLOWED", "You do not have permission for this step");
+        for (UUID id : new java.util.LinkedHashSet<>(ids)) {
+            if (submit) {
+                submit(id);
+            } else {
+                approve(id, null);
+                post(id);
+            }
+        }
+        return ids.size();
+    }
+
+    @Transactional
     public JournalDetailDto cancel(UUID id) {
         JournalEntry entry = find(id);
         if (entry.getStatus() == JournalEntry.Status.POSTED || entry.getStatus() == JournalEntry.Status.CANCELLED) {

@@ -48,6 +48,8 @@ export function DashboardPage() {
   const q = useQuery({ queryKey: ["dashboard"], queryFn: () => api.get<DashboardSummary>("/dashboard/summary"),
     refetchInterval: 60_000 });
 
+  const work = useQuery({ queryKey: ["work", "summary"], queryFn: () => api.get<{ overdue: number; dueThisWeek: number; mine: number }>("/work/summary"), enabled: can("WORK_READ") });
+
   if (q.isError) return <ErrorState error={q.error} onRetry={() => q.refetch()} />;
   const d = q.data;
 
@@ -59,6 +61,14 @@ export function DashboardPage() {
     <div>
       <PageHeader title={`Welcome, ${user?.fullName.split(" ")[0] ?? ""}`}
         description={d ? `Live figures · updated ${formatDateTime(d.generatedAt)}` : "Loading live figures…"} />
+
+      {work.data && (
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <Metric label="Filings and tasks overdue" value={work.data.overdue} icon={<AlertTriangle className="h-5 w-5" />} tone={work.data.overdue ? "danger" : "default"} to="/compliance" />
+          <Metric label="Due in the next 7 days" value={work.data.dueThisWeek} icon={<Clock className="h-5 w-5" />} tone={work.data.dueThisWeek ? "warning" : "default"} to="/compliance" />
+          <Metric label="Assigned to me" value={work.data.mine} icon={<CheckCircle2 className="h-5 w-5" />} to="/compliance?mine=1" />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {!d ? Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} />) : (
@@ -136,9 +146,6 @@ export function DashboardPage() {
           </Card>
         )}
       </div>
-      <p className="mt-6 text-xs text-muted">
-        GST, income-tax, bank reconciliation and AI metrics will appear here as those modules are delivered.
-      </p>
     </div>
   );
 }

@@ -19,6 +19,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             where (:q is null or lower(u.fullName) like lower(concat('%', cast(:q as string), '%'))
                    or lower(u.email) like lower(concat('%', cast(:q as string), '%')))
               and (:active is null or u.active = :active)
+              and u.clientId is null
             """)
     Page<User> search(@Param("q") String q, @Param("active") Boolean active, Pageable pageable);
 }

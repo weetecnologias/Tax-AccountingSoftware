@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Pencil, Upload } from "lucide-react";
+import { BookOpen, Pencil, ReceiptIndianRupee, Upload } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { api, qs } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { formatDate, formatDateTime, humanize, MONTHS } from "@/lib/utils";
 import type { AuditEntry, ClientDetail, ClientStatus, DocumentItem, Page, StatusHistoryEntry } from "@/types/api";
+import { PortalTab } from "./tabs/PortalTab";
 import { BankAccountsTab } from "./tabs/BankAccountsTab";
 import { ContactsTab } from "./tabs/ContactsTab";
 import { RegistrationsTab } from "./tabs/RegistrationsTab";
@@ -104,6 +105,7 @@ export function ClientDetailPage() {
             {can("ACCOUNTING_READ") && (
               <Button variant="secondary" onClick={() => navigate(`/accounting?clientId=${id}`)}><BookOpen className="h-4 w-4" /> Books</Button>
             )}
+            {can("TAX_READ") && <Button variant="secondary" onClick={() => navigate(`/tax?clientId=${id}`)}><ReceiptIndianRupee className="h-4 w-4" /> Taxes</Button>}
             {editable && c.panRevealed && (
               <Button variant="secondary" onClick={() => navigate(`/clients/${id}/edit`)}><Pencil className="h-4 w-4" /> Edit</Button>
             )}
@@ -139,6 +141,7 @@ export function ClientDetailPage() {
           <TabsTrigger value="contacts">Contacts &amp; addresses</TabsTrigger>
           <TabsTrigger value="banks">Bank accounts</TabsTrigger>
           {can("DOCUMENT_READ") && <TabsTrigger value="documents">Documents ({c.counts.documents})</TabsTrigger>}
+          <TabsTrigger value="portal">Client portal</TabsTrigger>
           {can("AUDIT_READ") && <TabsTrigger value="audit">Audit trail</TabsTrigger>}
         </TabsList>
 
@@ -207,6 +210,7 @@ export function ClientDetailPage() {
             </Card>
           </TabsContent>
         )}
+        <TabsContent value="portal" className="mt-5"><PortalTab clientId={id} closed={closed} /></TabsContent>
         {can("AUDIT_READ") && (
           <TabsContent value="audit" className="mt-5">
             <Card>

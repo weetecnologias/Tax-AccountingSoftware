@@ -94,6 +94,18 @@
             <artifactId>openpdf</artifactId>
             <version>${openpdf.version}</version>
         </dependency>
+        <!-- Reads bank statements supplied as PDF -->
+        <dependency>
+            <groupId>org.apache.pdfbox</groupId>
+            <artifactId>pdfbox</artifactId>
+            <version>3.0.5</version>
+        </dependency>
+        <!-- Optional assistant; unused until an API key is configured -->
+        <dependency>
+            <groupId>com.anthropic</groupId>
+            <artifactId>anthropic-java</artifactId>
+            <version>3.27.0</version>
+        </dependency>
 
         <!-- Test -->
         <dependency>

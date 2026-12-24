@@ -15,7 +15,7 @@ import { formatDateTime, humanize } from "@/lib/utils";
 import type { Page, Permission, Role, User } from "@/types/api";
 import { passwordSchema } from "@/validation/ids";
 import { OrganisationTab } from "./OrganisationTab";
-import { TaxRulesTab } from "./TaxRulesTab";
+import { ConnectionsTab } from "./ConnectionsTab";
 
 export function SettingsPage() {
   const { can } = useAuth();
@@ -30,11 +30,11 @@ export function SettingsPage() {
           <TabsTrigger value="users">Users</TabsTrigger>
           {can("ROLE_READ") && <TabsTrigger value="roles">Roles &amp; permissions</TabsTrigger>}
           <TabsTrigger value="organisation">Organisation</TabsTrigger>
-          <TabsTrigger value="tax-rules">Tax rules</TabsTrigger>
+          {can("SETTINGS_WRITE") && <TabsTrigger value="connections">Connections</TabsTrigger>}
         </TabsList>
         <TabsContent value="users" className="mt-5"><UsersTab /></TabsContent>
         <TabsContent value="organisation" className="mt-5"><OrganisationTab /></TabsContent>
-        <TabsContent value="tax-rules" className="mt-5"><TaxRulesTab /></TabsContent>
+        {can("SETTINGS_WRITE") && <TabsContent value="connections" className="mt-5"><ConnectionsTab /></TabsContent>}
         {can("ROLE_READ") && <TabsContent value="roles" className="mt-5"><RolesTab /></TabsContent>}
       </Tabs>
     </div>
@@ -196,7 +196,7 @@ function RolesTab() {
 
   return (
     <Card>
-      <CardHeader title="Roles" description="Permissions are granted through roles. Changes apply at each user's next token refresh (within 15 minutes)."
+      <CardHeader title="Roles" description="Standard roles are shared by all firms and cannot be edited; add your own role for anything different. Changes apply at each user's next token refresh (within 15 minutes)."
         actions={can("ROLE_WRITE") && <Button size="sm" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New role</Button>} />
       {roles.isError ? <ErrorState error={roles.error} onRetry={() => roles.refetch()} /> : (
         <ul className="divide-y divide-line">
@@ -207,7 +207,7 @@ function RolesTab() {
                 {r.description && <p className="text-sm text-muted">{r.description}</p>}
                 <div className="mt-2 flex flex-wrap gap-1">{r.permissions.map((p) => <Badge key={p} tone="info">{humanize(p)}</Badge>)}</div>
               </div>
-              {can("ROLE_WRITE") && r.code !== "ADMIN" && (
+              {can("ROLE_WRITE") && !r.systemRole && (
                 <Button variant="ghost" size="icon" aria-label={`Edit ${r.name}`} onClick={() => setEditing(r)}><Pencil className="h-4 w-4" /></Button>
               )}
             </li>

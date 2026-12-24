@@ -31,6 +31,8 @@ import com.taxpilot.users.UserDtos.UserDto;
 @Service
 public class UserService {
 
+    private static final String PORTAL_ROLE = "CLIENT_PORTAL";
+
     private final UserRepository users;
     private final RoleRepository roles;
     private final PermissionRepository permissions;
@@ -73,13 +75,7 @@ public class UserService {
 
     @Transactional
     public UserDto create(CreateUserRequest req) {
-        String email = req.email().trim().toLowerCase();
-        // Emails are unique across all firms because they identify the sign-in.
-        if (tenants.asSystem(() -> users.findByEmailIgnoreCase(email).isPresent())) {
-            throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "EMAIL_TAKEN",
-                    "A user with this email already exists",
-                    List.of(new ApiException.FieldError("email", "Email already in use")));
-        }
+        String email = freeEmail(req.email());
         PasswordPolicy.check("temporaryPassword", req.temporaryPassword());
         checkUserLimit();
         User user = new User(email, req.fullName().trim(), encoder.encode(req.temporaryPassword()));
@@ -90,9 +86,42 @@ public class UserService {
         return UserDto.of(user);
     }
 
+    /** A login for the client itself. It holds only the portal role and does not count towards the firm's user limit. */
+    @Transactional
+    public void createPortalUser(UUID clientId, String rawEmail, String fullName, String temporaryPassword) {
+        String email = freeEmail(rawEmail);
+        PasswordPolicy.check("temporaryPassword", temporaryPassword);
+        User user = User.forClient(clientId, email, fullName.trim(), encoder.encode(temporaryPassword));
+        user.replaceRoles(Set.of(roles.findByCode(PORTAL_ROLE).orElseThrow()));
+        users.saveAndFlush(user);
+        audit.record("CLIENT_LOGIN_CREATED", "USER", user.getId(), clientId, Map.of("email", email));
+    }
+
+    @Transactional
+    public void setPortalUserActive(UUID id, boolean active) {
+        User user = find(id);
+        if (user.getClientId() == null) throw ApiException.notFound("Client login");
+        user.setActive(active);
+        if (!active) sessions.revokeAllForUser(id, Instant.now());
+        users.saveAndFlush(user);
+        audit.record(active ? "CLIENT_LOGIN_ENABLED" : "CLIENT_LOGIN_DISABLED", "USER", id, user.getClientId(), Map.of("email", user.getEmail()));
+    }
+
+    private String freeEmail(String raw) {
+        String email = raw.trim().toLowerCase();
+        // Emails are unique across all firms because they identify the sign-in.
+        if (tenants.asSystem(() -> users.findByEmailIgnoreCase(email).isPresent())) {
+            throw new ApiException(org.springframework.http.HttpStatus.CONFLICT, "EMAIL_TAKEN",
+                    "A user with this email already exists",
+                    List.of(new ApiException.FieldError("email", "Email already in use")));
+        }
+        return email;
+    }
+
     @Transactional
     public UserDto update(UUID id, UpdateUserRequest req) {
         User user = find(id);
+        if (user.getClientId() != null) throw ApiException.badRequest("CLIENT_LOGIN", "Manage this login from the client's page");
         checkVersion(user.getVersion(), req.version());
         CurrentUser me = CurrentUser.require();
         Set<Role> newRoles = resolveRoles(req.roles());
@@ -149,7 +178,7 @@ public class UserService {
     @Transactional(readOnly = true)
     public List<RoleDto> roles() {
         boolean platform = isPlatformFirm();
-        return roles.findAll().stream().filter(r -> platform || !r.isPlatformOnly())
+        return roles.findAll().stream().filter(r -> (platform || !r.isPlatformOnly()) && !r.getCode().equals(PORTAL_ROLE))
                 .sorted((a, b) -> Boolean.compare(b.isSystemRole(), a.isSystemRole()) != 0
                         ? Boolean.compare(b.isSystemRole(), a.isSystemRole())
                         : a.getCode().compareTo(b.getCode()))
@@ -160,7 +189,7 @@ public class UserService {
     public List<UserDtos.PermissionDto> permissions() {
         boolean platform = isPlatformFirm();
         return permissions.findAll().stream()
-                .filter(p -> platform || !p.getModule().equals(Permission.PLATFORM_MODULE))
+                .filter(p -> (platform || !p.getModule().equals(Permission.PLATFORM_MODULE)) && !p.getModule().equals("portal"))
                 .sorted((a, b) -> (a.getModule() + a.getCode()).compareTo(b.getModule() + b.getCode()))
                 .map(UserDtos.PermissionDto::of).toList();
     }
@@ -200,6 +229,7 @@ public class UserService {
         Set<Role> result = new HashSet<>();
         for (String code : codes) {
             Role role = roles.findByCode(code).orElseThrow(() -> ApiException.field("roles", "Unknown role " + code));
+            if (role.getCode().equals(PORTAL_ROLE)) throw ApiException.field("roles", "Client logins are added from the client's page");
             if (role.isPlatformOnly() && !CurrentUser.require().has("PLATFORM_FIRMS")) {
                 throw ApiException.field("roles", "Unknown role " + code);
             }
@@ -210,7 +240,7 @@ public class UserService {
 
     private Set<Permission> resolvePermissions(Set<String> codes) {
         List<Permission> found = permissions.findByCodeIn(codes);
-        if (found.size() != codes.size()) {
+        if (found.size() != codes.size() || found.stream().anyMatch(p -> p.getModule().equals("portal"))) {
             throw ApiException.field("permissions", "One or more permissions are unknown");
         }
         if (found.stream().anyMatch(p -> p.getModule().equals(Permission.PLATFORM_MODULE))
@@ -227,7 +257,7 @@ public class UserService {
 
     private void checkUserLimit() {
         Boolean full = jdbc.queryForObject("""
-                select (select count(*) from users u where u.organisation_id = o.id and u.active) >= o.max_users
+                select (select count(*) from users u where u.organisation_id = o.id and u.active and u.client_id is null) >= o.max_users
                 from organisations o where o.id = ?""", Boolean.class, Organisations.current());
         if (Boolean.TRUE.equals(full)) {
             throw ApiException.conflict("USER_LIMIT", "Your firm has reached its user limit. Ask the platform "

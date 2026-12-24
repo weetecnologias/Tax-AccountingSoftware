@@ -132,6 +132,17 @@ public class AccountingController {
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.journal());
     }
 
+    public record BulkRequest(@jakarta.validation.constraints.NotEmpty @jakarta.validation.constraints.Size(max = 200) java.util.List<@jakarta.validation.constraints.NotNull UUID> ids,
+                              @jakarta.validation.constraints.Pattern(regexp = "SUBMIT|APPROVE_AND_POST") String action) {
+    }
+
+    /** Moves many journals one step, for example after an import. All of them change or none does. */
+    @PostMapping("/journals/bulk")
+    @PreAuthorize("hasAnyAuthority('ACCOUNTING_WRITE','ACCOUNTING_APPROVE')")
+    public java.util.Map<String, Integer> bulk(@Valid @RequestBody BulkRequest r) {
+        return java.util.Map.of("changed", journals.bulk(r.ids(), "SUBMIT".equals(r.action())));
+    }
+
     @GetMapping("/journals/{id}")
     @PreAuthorize("hasAuthority('ACCOUNTING_READ')")
     public JournalDetailDto journal(@PathVariable UUID id) {
