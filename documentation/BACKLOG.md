@@ -45,47 +45,53 @@ Legend: **P1** Phase 1 carry-over · **P2** Phase 2 (accounting engine) · later
 - [x] Tax-expert review of the GST rate master (approve per slab, audited)
 
 ## Phase 2B — carried forward
-- [ ] Cash book and bank book views; budget comparison; monthly / quarterly / half-yearly presets
+- [x] Budget comparison
+- [ ] Cash book and bank book views; monthly / quarterly / half-yearly presets
 - [ ] Receipt / payment allocation to specific invoices (ageing currently allocates newest-first)
 - [ ] "Reviewed by" sign-off and version on exported reports
-- [ ] Bank import column-mapping screen for layouts the header detection cannot recognise (PDF statements moved to Phase 3)
+- [ ] Bank import column-mapping screen for layouts the header detection cannot recognise
 - [ ] Redis + background job runner with retries and dead-letter (large statement imports)
 - [ ] Per-entity chart templates (individual, firm, company) and template versioning UI
 
-Items marked **[FC]** were added on 2026-12-24 from the [feature comparison](prd/FEATURE-COMPARISON.md).
+## Phases 3 to 7 — built 2026-12-24
+Items marked **[FC]** came from the [feature comparison](prd/FEATURE-COMPARISON.md).
 
-## Phase 3 — GST
-In build order:
-- [ ] Rules engine (spec Part 23): rule ID, version, official source, effective dates, taxpayer category, parameters,
-      test cases; draft → tax expert review → tests → approval → activation, all audited; replaces the GST rate table
-  - [ ] Only approved rules may be used in final calculations (invoices can use unreviewed rates today)
-  - [ ] Each calculation records the rule version it used
-  - [ ] Rate changes follow time-of-supply rules, not only the invoice date
-  - [ ] Impact check: clients, invoices and draft returns affected by a rule change **[FC]**
-  - [ ] Item master with GST rate suggested from the HSN/SAC code, and bulk rate updates **[FC]**
-- [ ] Registrations master enhancements; sales / purchase registers for GST returns
-- [ ] GSTR-1
-- [ ] GSTR-2B import and reconciliation
-- [ ] Invoice Management System (IMS): accept, reject or keep supplier invoices pending, linked to GSTR-2B **[FC]**
-- [ ] ITC ledger and eligibility review
-- [ ] GSTR-3B; challans
-- [ ] GSTR-9 annual return, from GSTR-1 and GSTR-3B **[FC]**
-- [ ] E-invoice and e-way bill files (live connections stay in Phase 7) **[FC]**
-- [ ] Import from Tally: ledgers, opening balances, vouchers (needs a sample export without client data) **[FC]**
-- [ ] PDF bank statements (moved from the Phase 2B list) **[FC]**
+**Platform**
+- [x] CA firms with their own logins and data, separated by row-level security; limits, suspension, broadcast
+- [x] Rules engine: versions, sources, effective dates, worked examples, maker-checker, impact list, audit **[FC]**
+- [x] Only approved rules in final work; rule version recorded per calculation; time-of-supply rate selection
+- [x] Notifications, web push, compliance calendar, tasks and reminders
+- [x] Client portal: requests, uploads, return confirmation **[FC]**
 
-## Phase 4 — Income tax
-Taxpayer profiles, AIS/TIS/26AS/Form 16 import, income heads, deductions, regime comparison, ITR-1..7 drafts.
-- [ ] Support both the 1961 Act (earlier years) and the Income-tax Act, 2025 (from 1 April 2026): sections, forms, terms **[FC]**
-- [ ] Tax audit report, Form 3CD or its equivalent under the new Act **[FC]**
-- [ ] CMA data for bank loan reports; low priority, build when a client needs it **[FC]**
+**GST**
+- [x] GSTR-1, GSTR-3B, GSTR-9; GSTR-2B matching; IMS record; credit eligibility; challans **[FC]**
+- [x] E-invoice and e-way bill files; notices **[FC]**
+- [ ] Validate the GSTR-1 file in the government's offline tool with real data
+- [ ] Exports and SEZ supplies (zero-rated) as their own category
+- [ ] Rules 42 and 43 reversals calculated instead of entered
 
-## Phase 5 — TDS/TCS, AP, AR, fixed assets, inventory, compliance calendar
-- [ ] TDS/TCS sections and forms under the Income-tax Act, 2025 (e.g. Form 24Q → Form 138), and the old forms for earlier periods **[FC]**
-- [ ] Client document collection: request documents, secure client upload, status and reminders **[FC]**
+**Income tax, TDS and TCS**
+- [x] Computation with regime comparison; AIS/26AS/Form 16 lines; tax audit working; 1961 and 2025 Acts **[FC]**
+- [x] TDS/TCS deduction, deposit and quarterly statement; fixed assets with both depreciation methods **[FC]**
+- [ ] MAT and AMT; capital loss set-off; business loss against special-rate gains
+- [ ] ITR JSON for the department's utility; TDS file in the department's FVU format
+- [ ] Salary TDS and payments to non-residents
+- [ ] CMA data **[FC]** (low priority)
 
-## Phase 6 — AI workforce (Python FastAPI service, orchestrator, 9 agents, document extraction)
+**Books**
+- [x] Items, stock at weighted average, closing entry, bulk GST rate change; budgets **[FC]**
+- [x] Tally XML import; text PDF bank statements **[FC]**
+- [ ] Scanned PDF statements and invoice scanning (OCR)
 
-## Phase 7 — GSP / ERI / bank integrations (mock adapters first, clearly labelled)
+**Assistant**
+- [x] Questions and notice drafts with identifiers removed; off by default; cannot change anything
+- [ ] First run against the live model (needs a key on the server)
 
-## Phase 8 — Production readiness
+**Outside connections**
+- [ ] GSTN filing through a GSP, income tax filing as an ERI, bank feeds, email, SMS, WhatsApp. Each needs an agreement.
+
+## Before real clients use it
+- [ ] **A tax expert checks all 71 starting rule versions against the official text and approves them.** They were prepared from
+      published material and were not all confirmed on an official source.
+- [ ] Try one real month per return type beside the present software and compare
+- [ ] MFA, password reset by email, malware scanning on, backups with a tested restore, CI, security review

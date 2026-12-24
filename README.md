@@ -48,6 +48,8 @@ cd frontend; npm test        # 8 unit tests
 ```
 
 ## Documentation
+
+Start with the [user guide](documentation/USER-GUIDE.md): logins, where rates are changed, and each workflow.
 - [Architecture](documentation/architecture/ARCHITECTURE.md) · [Database / ERD](documentation/database/ERD.md)
 - [Product requirements](documentation/prd/PRD.md) · [Phase 1 SRS](documentation/srs/SRS-Phase1.md)
 - [API contracts](documentation/api/API-Phase1.md) · [UI/UX](documentation/ui-ux/UI-UX.md)

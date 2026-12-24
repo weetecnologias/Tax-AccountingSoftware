@@ -178,3 +178,27 @@ yet); entries posted before party lines existed show as "unassigned"; budgets an
 column-mapping screen for unknown bank layouts; reports carry "prepared by" but no "reviewed by" sign-off yet.
 
 ### Next: Phase 3 (GST) — see `documentation/BACKLOG.md`.
+
+## 2026-12-24 — Phases 3 to 7: rules, GST, income tax, TDS, portal, firms (branch `feature`)
+
+**Built:** firm separation with platform administration; rules engine; notifications and web push; compliance calendar; GSTR-1, 3B, 9;
+GSTR-2B matching; e-invoice and e-way bill files; TDS/TCS; challans; fixed assets; income tax; tax audit working; notices; client portal;
+stock; budgets; Tally and PDF statement import; assistant. See `documentation/USER-GUIDE.md`. Migrations V12 to V15.
+
+**Tests**
+| Check | Result |
+|---|---|
+| Backend, 134 tests on PostgreSQL (firm isolation, every table has row-level security, every GET refused to client logins) | pass |
+| Frontend, 21 tests; type check; production build | pass |
+| Start-to-end run through the API on an empty database: firm, staff, client, invoices, GSTR-2B, returns, client confirmation, TDS, income tax, notice, stock, rate change, second firm refused | pass |
+| The same screens used in a browser as administrator, tax expert, partner, accountant and client; desktop and phone width | pass after the fixes below |
+
+**Defects found and fixed in that run**
+- The Budgets tab crashed for accounts without a budget, and a fault on one page blanked the whole app.
+- A client's login appeared in the staff "Assign to" list. Assigning to it was already refused.
+- A user holding only the tax expert role could not open Tax Rules.
+- A business loss was not set off against other income of the same year.
+- The client portal listed past dates as coming due.
+
+**Not verified:** starting tax rates against the official text; the GSTR-1 file in the government's offline tool; push delivery to a real
+device; the assistant with the live model; PDF statements from real banks. Nothing is filed with any government portal.

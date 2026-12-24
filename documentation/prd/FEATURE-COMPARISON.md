@@ -2,6 +2,10 @@
 
 Checked on 24 December 2026.
 
+**Update, same day:** the TAXPILOT AI column now shows what was built after this comparison. "Part" means the figures and files are
+prepared here and filed on the official portal by hand, or a limit stated in the [backlog](../BACKLOG.md). The findings below describe
+the position before that work.
+
 ## Main findings
 
 1. **The accounting side is competitive.** Our mandatory approval, audit log, bank matching and dated GST rates hold up
@@ -38,13 +42,13 @@ products for tax experts.
 | Approval step | Yes | ? | Yes (b) | Part (c) | ? | ? | ? | ? | ? |
 | Audit trail / edit log | Yes | Yes | Yes | Part (c) | ? | ? | ? | Part | ? |
 | Bank statement import | Yes (d) | Yes | Yes | Yes | ? | ? | Part | ? | Yes |
-| PDF bank statements | No (P3) | ? | ? | ? | ? | ? | ? | ? | Yes |
+| PDF bank statements | Part | ? | ? | ? | ? | ? | ? | ? | Yes |
 | Live bank connection | No (P7) | Yes | Yes | ? | ? | ? | ? | ? | ? |
 | GST rates tied to dates | Yes | Yes | Part (e) | Yes | n/c | n/c | n/c | n/c | n/c |
 | Schedule III statements | Part | Yes | ? | Part (c) | n/c | ? | Yes | ? | n/c |
-| Depreciation | No (P5) | ? | Yes (b) | Yes | n/c | ? | Yes | Yes | n/c |
-| Inventory | No (P5) | Yes | Yes | Yes | n/c | n/c | n/c | n/c | n/c |
-| Import from Tally | No (P3 new) | n/c | ? | Yes | Yes | Yes | Yes | Yes | Part (a) |
+| Depreciation | Yes | ? | Yes (b) | Yes | n/c | ? | Yes | Yes | n/c |
+| Inventory | Yes | Yes | Yes | Yes | n/c | n/c | n/c | n/c | n/c |
+| Import from Tally | Yes | n/c | ? | Yes | Yes | Yes | Yes | Yes | Part (a) |
 
 - (a) TaxOne prepares entries and sends them to Tally. It does not claim to keep the books itself.
 - (b) Zoho limits this by plan: approvals from Professional, fixed assets from Premium.
@@ -56,14 +60,14 @@ products for tax experts.
 
 | Feature | TAXPILOT AI | TallyPrime | Zoho Books | BUSY | ClearTax | Winman | CompuTax | Genius | TaxOne |
 |---|---|---|---|---|---|---|---|---|---|
-| GSTR-1 | No (P3) | Yes | Yes | Yes | Yes | ? | Yes | Yes | Yes |
-| GSTR-3B | No (P3) | Yes | Yes | Part | Yes | Part | ? | Yes | Yes |
-| GSTR-2A/2B reconciliation | No (P3) | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| IMS (accept/reject supplier invoices) | No (P3 new) | Yes | Yes | Yes | ? | ? | ? | Yes | Yes |
-| GSTR-9 annual return | No (P3) | ? | Yes | Part (c) | Yes | Part | ? | Yes | ? |
-| E-invoice | No (P3) | Yes | Yes | Yes | Part (f) | ? | ? | Yes | ? |
-| E-way bill | No (P3) | Yes | Yes | Yes | Part (f) | ? | ? | Yes | ? |
-| GST notices | No (P3) | n/c | n/c | n/c | ? | ? | ? | ? | Yes |
+| GSTR-1 | Yes | Yes | Yes | Yes | Yes | ? | Yes | Yes | Yes |
+| GSTR-3B | Yes | Yes | Yes | Part | Yes | Part | ? | Yes | Yes |
+| GSTR-2A/2B reconciliation | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| IMS (accept/reject supplier invoices) | Yes | Yes | Yes | Yes | ? | ? | ? | Yes | Yes |
+| GSTR-9 annual return | Yes | ? | Yes | Part (c) | Yes | Part | ? | Yes | ? |
+| E-invoice | Part | Yes | Yes | Yes | Part (f) | ? | ? | Yes | ? |
+| E-way bill | Part | Yes | Yes | Yes | Part (f) | ? | ? | Yes | ? |
+| GST notices | Yes | n/c | n/c | n/c | ? | ? | ? | ? | Yes |
 
 - (f) Offered to large businesses as separate products, not listed in the tax-expert products.
 - CompuTax says it compares invoices with the relevant GSTR data, without naming GSTR-2A or GSTR-2B.
@@ -74,10 +78,10 @@ products for tax experts.
 
 | Feature | TAXPILOT AI | TallyPrime | Zoho Books | BUSY | ClearTax | Winman | CompuTax | Genius | TaxOne |
 |---|---|---|---|---|---|---|---|---|---|
-| ITR preparation | No (P4) | ? | ? | ? | Yes | Yes | Yes | Yes | ? |
-| AIS / 26AS / Form 16 | No (P4) | n/c | n/c | n/c | Part | Yes | Part | Part | ? |
-| TDS returns | No (P5) | Yes | Part (g) | Part (g) | Yes | Yes | Yes | Yes | ? |
-| Tax audit report (3CD) | No (P4 new) | n/c | n/c | n/c | ? | Yes | Yes | Yes | ? |
+| ITR preparation | Part | ? | ? | ? | Yes | Yes | Yes | Yes | ? |
+| AIS / 26AS / Form 16 | Part | n/c | n/c | n/c | Part | Yes | Part | Part | ? |
+| TDS returns | Part | Yes | Part (g) | Part (g) | Yes | Yes | Yes | Yes | ? |
+| Tax audit report (3CD) | Part | n/c | n/c | n/c | ? | Yes | Yes | Yes | ? |
 | CMA data for bank loans | No (P4 new) | n/c | n/c | n/c | n/c | ? | Yes | Yes | n/c |
 
 - (g) Records TDS on transactions. Filing the return is not mentioned.
@@ -88,11 +92,11 @@ products for tax experts.
 | Feature | TAXPILOT AI | TallyPrime | Zoho Books | BUSY | ClearTax | Winman | CompuTax | Genius | TaxOne |
 |---|---|---|---|---|---|---|---|---|---|
 | Many clients in one place | Yes | Part | ? (h) | Part | Yes | Part | Yes | Yes | Yes |
-| Tasks and filing status | No (P5) | ? | ? (h) | ? | Part | ? | Yes | Part | Yes |
-| Client access / document collection | No (P5 new) | ? | Part (i) | ? | ? | ? | Yes | ? | Yes |
+| Tasks and filing status | Yes | ? | ? (h) | ? | Part | ? | Yes | Part | Yes |
+| Client access / document collection | Yes | ? | Part (i) | ? | ? | ? | Yes | ? | Yes |
 | WhatsApp | No (P5) | Yes | Yes | Yes | ? | ? | ? | Yes | Yes |
 | Invoice scanning | No (P6) | ? | Yes | Yes | ? | ? | ? | ? | Yes |
-| AI features | No (P6) | ? | Yes | Yes | Part | ? | Part | ? | Yes |
+| AI features | Part | ? | Yes | Yes | Part | ? | Part | ? | Yes |
 
 - (h) Zoho sells a separate product, Zoho Practice, for accounting firms. Its page could not be read.
 - (i) Zoho's portals are for a business's own customers and vendors, not for a CA's clients.

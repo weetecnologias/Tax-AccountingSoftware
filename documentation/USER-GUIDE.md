@@ -1,0 +1,51 @@
+# TAXPILOT AI — Who does what, and where
+
+## Three levels of login
+
+| Level | Who | What they see | Where it is created |
+|---|---|---|---|
+| Platform | The operator of TaxPilot | All CA firms (names, limits, usage, not their clients' data), the rulebook | First administrator from `.env` |
+| CA firm | Partners, accountants, viewers of one firm | Only that firm's clients, books and returns | **CA Firms → New firm** creates the firm and its first administrator, who adds staff in **Settings → Users** |
+| Client | The firm's client | Only its own requests, documents, shared returns and due dates | **Clients → (client) → Client portal → Add login** |
+
+Separation between firms is enforced in the database (row-level security), not only on the screens.
+Every new login gets a temporary password that must be changed at first sign-in.
+
+## Where to change things
+
+| To change | Go to | Who may |
+|---|---|---|
+| GST, TDS and TCS rates, thresholds, income tax slabs, surcharge, depreciation, late fees, due dates | **Tax Rules** → open the rule → **Change this rule** | Drafted by one tax expert, approved by another |
+| An extended due date for one period | **Tax Rules** → the due-date rule → new version with that period in "overrides" | Same |
+| GST rate of a client's items | **Accounting → Items & stock → Change a GST rate** (all items of an HSN at once) | Accountant |
+| Which filings apply to a client | **Compliance & Tasks → Client's calendar** | Partner, accountant |
+| Letterhead and whether a person may approve their own work | **Settings → Organisation** | Firm administrator |
+| Staff, roles and permissions | **Settings → Users / Roles** | Firm administrator |
+| Firm limits, suspension, message to every firm | **CA Firms** | Platform administrator |
+| Assistant on or off, state of outside connections | **Settings → Connections** | Firm administrator |
+
+## What happens when the law changes
+
+1. A tax expert opens the rule and drafts a new version: start date, section or notification number, source, new values and at
+   least one worked example with the correct answer.
+2. The examples are calculated on the spot. A version with a failing example cannot be submitted.
+3. The screen lists the work the change affects.
+4. A different person approves it.
+5. Every firm's staff are notified in the app, and by push on devices where they turned it on.
+6. Calculations pick the version by the date of the transaction. Earlier periods keep the earlier rule, filed returns do not
+   change, and open drafts are marked "Books changed" until recalculated.
+
+TaxPilot does not read notifications from government sites by itself. Someone must enter the change.
+
+## Workflows
+
+| Work | Steps |
+|---|---|
+| GST month | Invoices → approve → upload GSTR-2B → fix mismatches → prepare GSTR-1 and GSTR-3B → approve → share with client → file on the portal → record the ARN → record the challan |
+| E-invoice, e-way bill | Posted invoice → download the file → upload on the portal → record the numbers |
+| TDS/TCS | Record the deduction (rate and threshold applied) → challan → quarterly statement → approve → record filing |
+| Income tax | Books and other details → AIS/26AS lines → both regimes compared → approve → file in the department's utility → record filing |
+| Fixed assets | Register → depreciation schedule under both laws → approve → draft journal |
+| Notice | Record → dated task → draft reply → approve → send on the portal → record → close |
+| Client documents | Ask → client is notified → uploads → accept or ask again |
+| Moving from Tally | Export XML → check → import → send journals for approval together |
