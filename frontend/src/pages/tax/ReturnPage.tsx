@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { formatINR } from "@/lib/money";
 import { todayIso } from "@/lib/periods";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
-import { typeLabel, type Filing } from "./common";
+import { gstLink, typeLabel, type Filing } from "./common";
 import { RETURN_INPUTS, fromInputs, toInputs } from "./inputs";
 
 const isMoney = (v: string) => /^-?\d+\.\d{2}$/.test(v);
@@ -40,7 +40,7 @@ export function ReturnPage() {
     <div>
       <PageHeader title={typeLabel(f.type)} description={`${f.clientName}${f.gstin ? ` · ${f.gstin}` : ""} · ${formatDate(f.periodStart)} – ${formatDate(f.periodEnd)}`}
         actions={<>
-          <Link to={`/tax?clientId=${f.clientId}`}><Button variant="secondary"><ArrowLeft className="h-4 w-4" /> Returns</Button></Link>
+          <Link to={f.type === "GSTR1" || f.type === "GSTR3B" ? gstLink(f.clientId, "returns", f.gstRegistrationId!, { start: f.periodStart, end: f.periodEnd }) : `/tax?clientId=${f.clientId}`}><Button variant="secondary"><ArrowLeft className="h-4 w-4" /> Returns</Button></Link>
           {(["PDF", "XLSX"] as const).map((x) => <Button key={x} variant="secondary" loading={busy === x} onClick={() => run(x, () => downloadFile(`/returns/${id}/export?format=${x}`, `${f.type}.${x.toLowerCase()}`))}><FileDown className="h-4 w-4" /> {x === "XLSX" ? "Excel" : x}</Button>)}
           {f.type === "INCOME_TAX" && can("TAX_WRITE") && can("CLIENT_PII_READ") && ["ITR-1", "ITR-4"].includes(figures.find((x) => x.label === "Return form")?.value ?? "") && <Button variant="secondary" loading={busy === "itr"} onClick={() => run("itr", async () => setDraft(await api.post<Draft>(`/returns/${id}/itr-draft`)))}><FileDown className="h-4 w-4" /> ITR draft</Button>}
           {f.hasPortalFile && <Button variant="secondary" disabled={!["APPROVED", "FILED"].includes(f.status)} title={["APPROVED", "FILED"].includes(f.status) ? f.type.startsWith("TDS") ? "Check this file in the File Validation Utility first" : "Upload this file on the GST portal" : "Available after approval"} loading={busy === "JSON"} onClick={() => run("JSON", () => downloadFile(`/returns/${id}/export?format=JSON`, `${f.type}.${f.type.startsWith("TDS") ? "txt" : "json"}`))}><FileDown className="h-4 w-4" /> Portal file</Button>}

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Field, Select } from "@/components/ui";
 import { api } from "@/lib/api";
-import { periodsOf, taxYearOf, todayIso, yearLabel } from "@/lib/periods";
+import { periodsOf, taxYearOf, todayIso, yearLabel, type Period } from "@/lib/periods";
 import type { GstRegistration } from "@/types/api";
 
 export type Filing = {
@@ -19,6 +19,9 @@ export const TYPES: Record<string, { label: string; period: "MONTH" | "QUARTER" 
 export const typeLabel = (t: string) => TYPES[t]?.label ?? t;
 
 export const useRegistrations = (clientId: string) => useQuery({ queryKey: ["client", clientId, "gst"], queryFn: () => api.get<GstRegistration[]>(`/clients/${clientId}/gst-registrations`) });
+
+/** Keeps the GSTIN and the period when moving between the GST screens. */
+export const gstLink = (clientId: string, tab: "returns" | "reconciliation", reg: string, p: Pick<Period, "start" | "end">) => `/tax?clientId=${clientId}&tab=${tab}&reg=${reg}&from=${p.start}&to=${p.end}`;
 
 export const recentYears = () => { const y = taxYearOf(todayIso()); return [y + 1, y, y - 1, y - 2, y - 3]; };
 

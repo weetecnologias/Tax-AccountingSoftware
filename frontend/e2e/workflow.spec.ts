@@ -193,6 +193,30 @@ test("a return is prepared, approved by a partner and recorded as filed", async 
   expect(problems).toEqual([]);
 });
 
+test("the GST steps show what is done and what comes next", async ({ browser, request }) => {
+  const { page, problems } = await open(browser);
+  await signIn(page, people.accountant);
+  await expect(page.getByRole("link", { name: "Clients", exact: true })).toBeVisible();
+  const [registration] = await api(request, tokens.accountant, "GET", `/clients/${clientId}/gst-registrations`);
+  const [gstr1] = await api(request, tokens.accountant, "GET", `/returns?clientId=${clientId}`);
+  await api(request, tokens.accountant, "POST", `/returns/${gstr1.id}/filed`, { filedOn: "2026-08-10", referenceNo: "AA290726000001A" });
+  await page.goto(`/tax?clientId=${clientId}&tab=returns&reg=${registration.id}&from=2026-07-01&to=2026-07-31`);
+  const steps = page.getByRole("list", { name: "GST steps for Jul 2026" }).getByRole("listitem");
+  await expect(steps).toHaveCount(4);
+  await expect(steps.nth(1)).toContainText("AA290726000001A");
+  await expect(steps.nth(2)).toContainText("Next");
+  await steps.nth(2).getByRole("button", { name: "Upload GSTR-2B" }).click();
+  await expect(page.getByLabel("Month")).toHaveValue("2026-07-31");
+  await page.getByRole("link", { name: "Back to all steps" }).click();
+  await steps.nth(3).getByRole("button", { name: "Prepare" }).click();
+  await expect(page.getByRole("heading", { name: "GSTR-3B" })).toBeVisible();
+  await expect(page.getByText(/GSTR-2B for this period is not imported/)).toBeVisible();
+  await page.getByRole("link", { name: "Returns" }).click();
+  await expect(steps.nth(3)).toContainText("Calculated. Check it");
+  await narrow(page);
+  expect(problems).toEqual([]);
+});
+
 test("salaries and a payment abroad are taxed on screen", async ({ browser, request }) => {
   const vendor = await api(request, tokens.accountant, "POST", "/parties", { clientId, partyType: "VENDOR", name: "Northwind Inc", creditDays: 15 });
   const { page, problems } = await open(browser);

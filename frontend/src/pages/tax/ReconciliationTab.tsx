@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { RefreshCw, Upload } from "lucide-react";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/common";
 import { FormDialog, attempt } from "@/components/form-dialog";
@@ -11,7 +11,7 @@ import { useAuth } from "@/lib/auth";
 import { formatINR, paiseToString, toPaise } from "@/lib/money";
 import { latestEnded, periodsOf, taxYearOf, todayIso } from "@/lib/periods";
 import { formatDate, humanize } from "@/lib/utils";
-import { MonthSelect, RegistrationSelect, YearSelect, useRegistrations } from "./common";
+import { gstLink, MonthSelect, RegistrationSelect, YearSelect, useRegistrations } from "./common";
 
 type Credit = { eligibility: string; reason: string | null; common: boolean; capitalGoods: boolean; partPrivate: boolean; claimed: boolean };
 type Doc = { id: string; supplierGstin: string; supplierName: string | null; docType: string; docNumber: string; docDate: string; itcAvailable: boolean; itcReason: string | null; taxable: string; igst: string; cgst: string; sgst: string; matchStatus: string; matchNote: string | null;
@@ -30,9 +30,10 @@ export function ReconciliationTab({ clientId }: { clientId: string }) {
   const { can } = useAuth();
   const queryClient = useQueryClient();
   const regs = useRegistrations(clientId);
-  const [year, setYear] = useState(taxYearOf(todayIso()));
-  const [month, setMonth] = useState("");
-  const [regId, setReg] = useState("");
+  const [params] = useSearchParams();
+  const [year, setYear] = useState(taxYearOf(params.get("to") ?? todayIso()));
+  const [month, setMonth] = useState(params.get("to") ?? "");
+  const [regId, setReg] = useState(params.get("reg") ?? "");
   const [filter, setFilter] = useState("");
   const [dialog, setDialog] = useState<{ kind: "import" } | { kind: "match" | "ims"; doc: Doc } | { kind: "itc"; invoiceId: string; number: string; credit: Credit } | null>(null);
   const active = (regs.data ?? []).filter((r) => r.status === "ACTIVE");
@@ -45,8 +46,11 @@ export function ReconciliationTab({ clientId }: { clientId: string }) {
   const d = reco.data, write = can("TAX_WRITE");
   const docs = d?.docs.filter((x) => !filter || x.matchStatus === filter) ?? [];
 
+  const start = params.get("to") === end ? params.get("from") ?? `${period}-01` : `${period}-01`; // a quarter stays a quarter
+
   return (
     <div className="space-y-5">
+      <p className="text-sm text-muted">Step 3 of 4 for GST: compare what suppliers reported with your purchases. <Link className="text-emerald hover:underline" to={gstLink(clientId, "returns", reg, { start, end })}>Back to all steps</Link></p>
       <Card className="flex flex-wrap items-end gap-3 p-5">
         <RegistrationSelect regs={active} value={reg} onChange={setReg} /><YearSelect value={year} onChange={(y) => { setYear(y); setMonth(""); }} /><MonthSelect year={year} value={end} onChange={setMonth} />
         {write && <><Button onClick={() => setDialog({ kind: "import" })}><Upload className="h-4 w-4" /> Upload GSTR-2B</Button>

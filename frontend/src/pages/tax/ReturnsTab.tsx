@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { EmptyState, ErrorState, LoadingRows, StatusBadge } from "@/components/common";
 import { attempt } from "@/components/form-dialog";
 import { Badge, Button, Card, CardHeader, Field, Select, Table, Td, Th } from "@/components/ui";
@@ -8,30 +8,37 @@ import { api, qs } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { latestEnded, periodsOf, taxYearOf, todayIso, yearLabel } from "@/lib/periods";
 import { formatDate } from "@/lib/utils";
+import { GstSteps } from "./GstSteps";
 import { RegistrationSelect, TYPES, YearSelect, typeLabel, useRegistrations, type Filing } from "./common";
 
 export function ReturnsTab({ clientId }: { clientId: string }) {
   const { can } = useAuth();
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const regs = useRegistrations(clientId);
-  const [year, setYear] = useState(taxYearOf(todayIso()));
-  const [type, setType] = useState("GSTR3B");
-  const [size, setSize] = useState<"MONTH" | "QUARTER">("MONTH");
+  const [params] = useSearchParams();
+  const from = params.get("from"), to = params.get("to");
+  const [year, setYear] = useState(taxYearOf(to ?? todayIso()));
+  const [type, setType] = useState("GSTR9");
+  const [size, setSize] = useState<"MONTH" | "QUARTER" | "">(from && to ? (from.slice(0, 7) === to.slice(0, 7) ? "MONTH" : "QUARTER") : "");
   const [end, setEnd] = useState("");
-  const [reg, setReg] = useState("");
+  const [gstEnd, setGstEnd] = useState(to ?? "");
+  const [reg, setReg] = useState(params.get("reg") ?? "");
   const [busy, setBusy] = useState(false);
   const list = useQuery({ queryKey: ["returns", clientId, year], queryFn: () => api.get<Filing[]>(`/returns${qs({ clientId, from: `${year}-04-01`, to: `${year + 1}-03-31` })}`) });
   const meta = TYPES[type];
-  const monthly = type === "GSTR1" || type === "GSTR3B";
-  const periods = periodsOf(monthly ? size : meta.period, year);
+  const periods = periodsOf(meta.period, year);
   const period = periods.find((p) => p.end === end) ?? latestEnded(periods, todayIso());
   const active = (regs.data ?? []).filter((r) => r.status === "ACTIVE");
-  const gstin = active.find((r) => r.id === reg)?.id ?? active[0]?.id ?? "";
+  const registration = active.find((r) => r.id === reg) ?? active[0], gstin = registration?.id ?? "";
+  const files = size || (registration?.filingFrequency === "QUARTERLY" ? "QUARTER" : "MONTH"), gstPeriods = periodsOf(files, year);
+  const gstPeriod = gstPeriods.find((p) => p.end === gstEnd) ?? latestEnded(gstPeriods, todayIso());
 
   const prepare = async () => {
     setBusy(true);
     await attempt(async () => {
       const f = await api.put<Filing>("/returns", { clientId, type, gstRegistrationId: meta.gst ? gstin : null, periodStart: period.start, periodEnd: period.end, inputs: {} });
+      void queryClient.invalidateQueries({ queryKey: ["returns"] });
       navigate(`/returns/${f.id}`);
     });
     setBusy(false);
@@ -39,14 +46,25 @@ export function ReturnsTab({ clientId }: { clientId: string }) {
 
   return (
     <div className="space-y-5">
+      {registration && (
+        <Card>
+          <CardHeader title={`GST for ${gstPeriod.label}`} description="Follow the steps in order. Returns are calculated from the posted invoices; you check them." />
+          <div className="flex flex-wrap items-end gap-3 border-b border-line p-5">
+            <RegistrationSelect id="g-reg" regs={active} value={gstin} onChange={(v) => { setReg(v); setSize(""); setGstEnd(""); }} />
+            <Field label="Files" htmlFor="g-size" className="w-32"><Select id="g-size" value={files} onChange={(e) => { setSize(e.target.value as "MONTH"); setGstEnd(""); }}><option value="MONTH">Monthly</option><option value="QUARTER">Quarterly</option></Select></Field>
+            <YearSelect id="g-year" value={year} onChange={(y) => { setYear(y); setEnd(""); setGstEnd(""); }} />
+            <Field label={files === "MONTH" ? "Month" : "Quarter"} htmlFor="g-period" className="w-44"><Select id="g-period" value={gstPeriod.end} onChange={(e) => setGstEnd(e.target.value)}>{gstPeriods.map((p) => <option key={p.end} value={p.end}>{p.label}</option>)}</Select></Field>
+          </div>
+          <GstSteps key={gstin + gstPeriod.start + gstPeriod.end} clientId={clientId} reg={gstin} period={gstPeriod} />
+        </Card>
+      )}
       {can("TAX_WRITE") && (
         <Card>
-          <CardHeader title="Prepare a return" description="Calculates it from the books. You then check it, add anything the books do not hold, and send it for approval." />
+          <CardHeader title="Prepare another return" description="Calculates it from the books. You then check it, add anything the books do not hold, and send it for approval." />
           <div className="flex flex-wrap items-end gap-3 p-5">
-            <Field label="Return" htmlFor="p-type" className="w-56"><Select id="p-type" value={type} onChange={(e) => { setType(e.target.value); setEnd(""); }}>{Object.entries(TYPES).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</Select></Field>
+            <Field label="Return" htmlFor="p-type" className="w-56"><Select id="p-type" value={type} onChange={(e) => { setType(e.target.value); setEnd(""); }}>{Object.entries(TYPES).filter(([k]) => k !== "GSTR1" && k !== "GSTR3B").map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}</Select></Field>
             {meta.gst && (active.length ? <RegistrationSelect id="p-reg" regs={active} value={gstin} onChange={setReg} /> : <p className="pb-2 text-sm text-danger">The client has no active GSTIN.</p>)}
-            {monthly && <Field label="Files" htmlFor="p-size" className="w-32"><Select id="p-size" value={size} onChange={(e) => { setSize(e.target.value as "MONTH"); setEnd(""); }}><option value="MONTH">Monthly</option><option value="QUARTER">Quarterly</option></Select></Field>}
-            <YearSelect id="p-year" value={year} onChange={(y) => { setYear(y); setEnd(""); }} />
+            <YearSelect id="p-year" value={year} onChange={(y) => { setYear(y); setEnd(""); setGstEnd(""); }} />
             {periods.length > 1 && <Field label="Period" htmlFor="p-period" className="w-44"><Select id="p-period" value={period.end} onChange={(e) => setEnd(e.target.value)}>{periods.map((p) => <option key={p.end} value={p.end}>{p.label}</option>)}</Select></Field>}
             <Button loading={busy} disabled={meta.gst && !gstin} onClick={prepare}>Prepare</Button>
           </div>

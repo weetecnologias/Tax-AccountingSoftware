@@ -333,6 +333,26 @@ public class InwardService {
                 client, asOf, client, asOf, reg, asOf.minusDays(limit));
     }
 
+    /** {@code toCheck}: supplier documents that are not fully matched. */
+    public record Progress(boolean clientActive, long sales, long purchases, long notPosted, long supplierDocuments, long toCheck) {
+    }
+
+    /** Counts behind the list of GST steps for one period. GSTR-2B of a quarter is stored under its last month. */
+    @Transactional(readOnly = true)
+    public Progress progress(UUID reg, LocalDate from, LocalDate to) {
+        if (to.isBefore(from)) throw ApiException.field("to", "Choose a valid period");
+        clientOf(reg);
+        return jdbc.queryForObject("""
+                select c.status='ACTIVE',
+                  (select count(*) from invoices i where i.gst_registration_id=g.id and i.invoice_date between ? and ? and i.status='POSTED' and i.invoice_type in ('SALES','CREDIT_NOTE')),
+                  (select count(*) from invoices i where i.gst_registration_id=g.id and i.invoice_date between ? and ? and i.status='POSTED' and i.invoice_type in ('PURCHASE','DEBIT_NOTE')),
+                  (select count(*) from invoices i where i.gst_registration_id=g.id and i.invoice_date between ? and ? and i.status in ('DRAFT','PENDING_APPROVAL')),
+                  (select count(*) from gst_inward_docs d where d.gst_registration_id=g.id and d.period_end=?),
+                  (select count(*) from gst_inward_docs d where d.gst_registration_id=g.id and d.period_end=? and d.match_status<>'MATCHED')
+                from gst_registrations g join clients c on c.id=g.client_id where g.id=?""",
+                (rs, n) -> new Progress(rs.getBoolean(1), rs.getLong(2), rs.getLong(3), rs.getLong(4), rs.getLong(5), rs.getLong(6)), from, to, from, to, from, to, to, to, reg);
+    }
+
     private UUID clientOf(UUID reg) {
         return jdbc.queryForList("select client_id from gst_registrations where id=?", UUID.class, reg).stream().findFirst().orElseThrow(() -> ApiException.notFound("GST registration"));
     }
@@ -360,6 +380,11 @@ public class InwardService {
         @GetMapping("/{reg}/reconciliation")
         public Reconciliation get(@PathVariable UUID reg, @RequestParam YearMonth period) {
             return service.reconciliation(reg, period);
+        }
+
+        @GetMapping("/{reg}/progress")
+        public Progress progress(@PathVariable UUID reg, @RequestParam LocalDate from, @RequestParam LocalDate to) {
+            return service.progress(reg, from, to);
         }
 
         @GetMapping("/{reg}/unpaid-suppliers")

@@ -89,6 +89,11 @@ class GstWorkflowIT extends AccountingTestSupport {
         assertThat(rec.get("matched").asInt()).isEqualTo(2);
         assertThat(rec.get("missingInBooks").asInt()).isEqualTo(1);
         assertThat(rec.get("missingIn2b").asInt()).isEqualTo(1);
+        JsonNode steps = read(mvc.perform(authed(get(url + "/progress?from=2026-04-01&to=2026-04-30"), accountant.token())).andExpect(status().isOk()).andReturn());
+        assertThat(List.of(steps.get("sales").asInt(), steps.get("purchases").asInt(), steps.get("notPosted").asInt(), steps.get("supplierDocuments").asInt(), steps.get("toCheck").asInt())).containsExactly(2, 3, 0, 3, 1);
+        assertThat(steps.get("clientActive").asBoolean()).isTrue();
+        JsonNode empty = read(mvc.perform(authed(get(url + "/progress?from=2026-05-01&to=2026-05-31"), accountant.token())).andExpect(status().isOk()).andReturn());
+        assertThat(empty.get("sales").asInt() + empty.get("supplierDocuments").asInt()).isZero();
         mvc.perform(authed(put("/api/v1/gst/itc/" + car), accountant.token()).content(body(Map.of("eligibility", "BLOCKED")))).andExpect(status().isBadRequest());
         mvc.perform(authed(put("/api/v1/gst/itc/" + car), accountant.token()).content(body(Map.of("eligibility", "BLOCKED", "reason", "Section 17(5): motor car")))).andExpect(status().isNoContent());
 
